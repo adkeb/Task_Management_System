@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { USERNAME_REGEX, PASSWORD_REGEX, registerApi } from '../api/auth';
+import { Eye, EyeOff } from 'lucide-react';
 
 /**
  * 注册页面组件
@@ -50,7 +51,34 @@ const Register = () => {
                 )}
             </div>
 
-            {/* TODO: 密码框 */}
+            {/* 密码输入组 */}
+            <div className="relative">
+                <label className="block text-sm font-medium text-gray-700 mb-1">密码</label>
+                <div className="relative">
+                    <input
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className={`w-full px-4 py-2 border rounded-md outline-none transition-all pr-10
+        ${shakeField === 'password' ? 'animate-shake' : ''}
+        ${password && (PASSWORD_REGEX.test(password) ? 'border-green-500' : 'border-red-500')}
+      `}
+                        placeholder="6-64位，含字母和数字"
+                    />
+                    {/* 密码可见性切换按钮 */}
+                    <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none flex items-center"
+                    >
+                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                </div>
+                {/* 实时提示 */}
+                {password && !PASSWORD_REGEX.test(password) && (
+                    <p className="text-xs text-red-500 mt-1">需6-64位并包含字母与数字</p>
+                )}
+            </div>
         </div>
     );
 };
