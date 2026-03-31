@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { USERNAME_REGEX, PASSWORD_REGEX, registerApi } from '../api/auth';
 import { HTTP_STATUS } from '../api/const';
 import { Eye, EyeOff } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 /**
  * 注册页面组件
@@ -20,6 +21,8 @@ const Register = () => {
     // 反馈状态
     const [shakeField, setShakeField] = useState('');       // 当前震动的字段 ('username' | 'password')
     const [errorMessage, setErrorMessage] = useState('');   // 错误提示文本
+
+    const navigate = useNavigate();
 
     // 在组件渲染逻辑中计算
     const isFormValid = USERNAME_REGEX.test(username) &&
@@ -210,6 +213,17 @@ const Register = () => {
             >
                 立即注册
             </button>
+
+            <p className="text-center text-sm text-gray-500 mt-4">
+                已有账号？{' '}
+                <button
+                    type="button" // 显式声明 type 防止触发表单提交
+                    onClick={() => navigate('/login')}
+                    className="text-blue-500 hover:underline font-medium transition-colors"
+                >
+                    立即登录
+                </button>
+            </p>
 
             {showModal && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
