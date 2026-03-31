@@ -1,15 +1,6 @@
 import request from './request';
 
-/** 注册约束常量 */
-export const AUTH_CONFIG = {
-    USER_MIN: 4,
-    USER_MAX: 20,
-    PWD_MIN: 6,
-    PWD_MAX: 64
-};
-
 // 用户名正则：4-20位字母/数字/下划线 
-
 export const USERNAME_REGEX = /^[a-zA-Z0-9_]{4,20}$/;
 
 // 密码正则：6-64个字符，且必须包含字母和数字 
