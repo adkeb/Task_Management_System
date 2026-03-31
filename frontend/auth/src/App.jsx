@@ -11,10 +11,13 @@ function App() {
         <Route path="/" element={<Navigate to="/register" />} />
         <Route path="/register" element={<Register />} />
         <Route path="/login" element={<Login />} />
-        {/* TODO: 登录页和任务页 */}
+        {/* TODO: 任务列表页等后续开发 */}
+        {/* 保底路由：如果输错了地址，跳回注册或显示 404 */}
+        <Route path="*" element={<Navigate to="/register" />} />
       </Routes>
     </Router>
   );
 }
 
-export default App
+export default App;
+
