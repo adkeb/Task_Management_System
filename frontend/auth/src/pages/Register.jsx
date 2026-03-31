@@ -19,14 +19,38 @@ const Register = () => {
     const [shakeField, setShakeField] = useState('');       // 当前震动的字段 ('username' | 'password')
     const [errorMessage, setErrorMessage] = useState('');   // 错误提示文本
 
+    // 监听 shakeField，动画结束后重置，以便下次触发
+    React.useEffect(() => {
+        if (shakeField) {
+            const timer = setTimeout(() => setShakeField(''), 400); // 动画时长400ms
+            return () => clearTimeout(timer);
+        }
+    }, [shakeField]);
     // TODO: 逻辑函数
 
     return (
-        <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
-            <div className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
-                <h2 className="text-2xl font-bold mb-6 text-center text-gray-800">创建账号</h2>
-                {/* TODO: 具体的表单内容*/}
+        <div className="space-y-4">
+            {/* 用户名输入组 */}
+            <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">用户名</label>
+                <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    // 根据正则结果展现边框颜色，并在不合法时触发震动动画
+                    className={`w-full px-4 py-2 border rounded-md outline-none transition-all
+        ${shakeField === 'username' ? 'animate-shake' : ''}
+        ${username && (USERNAME_REGEX.test(username) ? 'border-green-500' : 'border-red-500')}
+      `}
+                    placeholder="4-20位字母/数字/下划线"
+                />
+                {/* 实时提示文本 */}
+                {username && !USERNAME_REGEX.test(username) && (
+                    <p className="text-xs text-red-500 mt-1">格式不正确：需4-20位字母/数字/下划线</p>
+                )}
             </div>
+
+            {/* TODO: 密码框 */}
         </div>
     );
 };
