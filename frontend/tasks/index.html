@@ -1,120 +1,15 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>任务管理系统 | 我的任务</title>
-    <link rel="stylesheet" href="../shared/common.css">
-    <link rel="stylesheet" href="./tasks.css">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>任务全景管理</title>
 </head>
+
 <body>
-    <!--
-        任务页主区域：
-        只在用户登录后使用，页面负责展示当前用户任务列表、
-        顶部用户信息、刷新入口，以及创建任务入口。
-    -->
-    <main class="page-shell">
-        <!-- 顶部信息区：显示页面标题、当前用户、刷新和退出操作 -->
-        <header class="panel workspace-header">
-            <div>
-                <p class="workspace-eyebrow">Personal Task Workspace</p>
-                <h1 class="section-title">我的任务</h1>
-                <p class="section-subtitle">当前页面只展示当前登录用户的任务数据。</p>
-            </div>
-            <div class="workspace-user">
-                <!-- 当前登录用户信息由 tasks.js 动态写入 -->
-                <div class="user-card">
-                    <span class="user-card-label">当前用户</span>
-                    <strong id="username-display">载入中...</strong>
-                </div>
-                <!-- 页面级操作：刷新任务列表、退出登录 -->
-                <div class="actions-row">
-                    <button id="refresh-btn" class="btn-secondary" type="button">刷新列表</button>
-                    <button id="logout-btn" class="btn-danger" type="button">退出登录</button>
-                </div>
-            </div>
-        </header>
-
-        <!-- 工具栏：统计信息 + 创建任务入口 -->
-        <section class="workspace-toolbar">
-            <div class="summary-card panel-card">
-                <span class="summary-label">任务总数</span>
-                <strong id="task-count">0</strong>
-            </div>
-            <button id="create-task-btn" class="btn-primary" type="button">创建任务</button>
-        </section>
-
-        <!-- 页面级提示区域：用于展示加载、保存、删除等反馈信息 -->
-        <div id="page-feedback" class="feedback feedback-info" role="status"></div>
-
-        <!--
-            任务列表容器：
-            初始为空，由 tasks.js 根据后端返回的任务数据动态渲染。
-        -->
-        <section id="task-list" class="task-grid" aria-live="polite"></section>
-    </main>
-
-    <!--
-        任务弹窗：
-        同时承担“创建任务”和“编辑任务”两种用途，
-        具体模式由 tasks.js 中的 editingTaskId 决定。
-    -->
-    <div id="task-modal" class="modal" aria-hidden="true">
-        <div class="modal-dialog panel">
-            <div class="modal-header">
-                <div>
-                    <h2 id="modal-title" class="modal-title">创建任务</h2>
-                    <p class="section-subtitle">标题为必填项，其他字段可按需要补充。</p>
-                </div>
-                <button id="close-modal-btn" class="icon-button" type="button" aria-label="关闭">
-                    ×
-                </button>
-            </div>
-
-            <!-- 任务表单：保存时统一交给 tasks.js 处理 -->
-            <form id="task-form" novalidate>
-                <div class="form-group">
-                    <label class="field-label" for="task-title">标题</label>
-                    <input id="task-title" name="title" type="text" maxlength="100" required>
-                </div>
-                <div class="form-group">
-                    <label class="field-label" for="task-description">描述</label>
-                    <textarea id="task-description" name="description" rows="4"></textarea>
-                </div>
-                <div class="task-form-grid">
-                    <div class="form-group">
-                        <label class="field-label" for="task-status">状态</label>
-                        <select id="task-status" name="status">
-                            <option value="pending">待处理</option>
-                            <option value="in_progress">进行中</option>
-                            <option value="done">已完成</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label class="field-label" for="task-priority">优先级</label>
-                        <select id="task-priority" name="priority">
-                            <option value="low">低</option>
-                            <option value="medium">中</option>
-                            <option value="high">高</option>
-                        </select>
-                    </div>
-                </div>
-                <!-- 截止时间可为空，为空时表示当前任务没有 deadline -->
-                <div class="form-group">
-                    <label class="field-label" for="task-deadline">截止时间</label>
-                    <input id="task-deadline" name="deadline" type="datetime-local">
-                </div>
-                <!-- 弹窗内部错误提示，例如标题为空、保存失败等 -->
-                <div id="task-form-feedback" class="feedback feedback-error" role="alert"></div>
-                <div class="actions-row">
-                    <button class="btn-primary" type="submit">保存任务</button>
-                    <button id="cancel-modal-btn" class="btn-secondary" type="button">取消</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- 任务页逻辑入口 -->
-    <script type="module" src="./tasks.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
 </body>
+
 </html>

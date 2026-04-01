@@ -47,15 +47,14 @@ const Login = () => {
         try {
             const res = await loginApi({ username, password });
 
-            // 登录成功：状态持久化
-            // 存储 Token 和用户信息（对应队友 README 中的认证要求）
+            // 登录成功后存储 Token 和用户信息
             localStorage.setItem('token', res.access_token || res.token);
             localStorage.setItem('user', JSON.stringify(res.user || { username }));
 
             // 跳转到任务列表
-            navigate('/tasks');
+            // navigate('/tasks');
+            window.location.href = '/frontend/tasks/index.html';
         } catch (err) {
-            // 核心改进：优先使用后端返回的错误字符串，兜底使用通用提示
             const backendMessage = err.data?.error || '服务器连接失败，请稍后再试';
             setErrorMessage(backendMessage);
         } finally {

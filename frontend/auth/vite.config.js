@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  base: '/frontend/auth/',
   server: {
     proxy: {
       // 代理所有以 /api 开头的请求
