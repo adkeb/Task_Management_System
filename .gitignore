@@ -1,3 +1,35 @@
+# 忽略后端代码（由其他成员负责）
 backend/
 frontend/shared/
 frontend/tasks/
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# 数据库文件
+*.db
+*.sqlite
+*.sqlite3
+
+# 虚拟环境
+venv/
+env/
+.env
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 日志
+*.log
+
+# 操作系统
+.DS_Store
+Thumbs.db
