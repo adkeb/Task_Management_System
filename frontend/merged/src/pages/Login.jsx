@@ -53,7 +53,8 @@ const Login = () => {
 
             // 跳转到任务列表
             // navigate('/tasks');
-            window.location.href = '/frontend/tasks/index.html';
+            // 登录成功后
+            navigate('/tasks');  // 替代原来的 window.location.href
         } catch (err) {
             const backendMessage = err.data?.error || '服务器连接失败，请稍后再试';
             setErrorMessage(backendMessage);
