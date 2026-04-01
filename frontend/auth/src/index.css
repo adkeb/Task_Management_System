@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/* 自定义震动动画 */
+@theme {
+  --animate-shake: shake 0.4s ease-in-out;
+
+  @keyframes shake {
+
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+
+    25% {
+      transform: translateX(-5px);
+    }
+
+    75% {
+      transform: translateX(5px);
+    }
+  }
+}
+
+/* 隐藏 Edge 浏览器自带的密码眼睛 */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
+
+/* 隐藏 Chrome/Webkit 内核浏览器可能出现的内置装饰 */
+input::-webkit-contacts-auto-fill-button,
+input::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  display: none !important;
+  pointer-events: none;
+}
