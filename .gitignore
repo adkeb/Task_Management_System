@@ -1,5 +1,5 @@
 # 忽略后端代码（由其他成员负责）
-backend/
+# backend/
 frontend/shared/
 frontend/tasks/
 
