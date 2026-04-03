@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from db import db
 import json
 from db.models import User
-from utils.constants import HTTP_OK, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNAUTHORIZED
+from utils.constants import HTTP_OK, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, BIO_MAX_LENGTH, NICKNAME_MAX_LENGTH
 from utils.validators import validate_password
 
 users_bp = Blueprint('users', __name__)
@@ -33,15 +33,15 @@ def update_profile():
     # 更新昵称 (限制20字)
     if 'nickname' in data:
         nickname = data['nickname'].strip()
-        if len(nickname) > 20:
-            return jsonify({'error': '昵称长度不能超过20个字符'}), HTTP_BAD_REQUEST
+        if len(nickname) > NICKNAME_MAX_LENGTH:
+            return jsonify({'error': f'昵称长度不能超过{NICKNAME_MAX_LENGTH}个字符'}), HTTP_BAD_REQUEST
         user.nickname = nickname
 
     # 更新个人简介 (限制200字)
     if 'bio' in data:
         bio = data['bio'].strip()
-        if len(bio) > 200:
-            return jsonify({'error': '个人简介长度不能超过200个字符'}), HTTP_BAD_REQUEST
+        if len(bio) > BIO_MAX_LENGTH:
+            return jsonify({'error': f'个人简介长度不能超过{BIO_MAX_LENGTH}个字符'}), HTTP_BAD_REQUEST
         user.bio = bio
 
     # 更新头像 URL
@@ -76,7 +76,7 @@ def change_password():
 
     # 校验旧密码是否正确
     if not user.check_password(old_password):
-        return jsonify({'error': '旧密码错误'}), HTTP_UNAUTHORIZED
+        return jsonify({'error': '旧密码错误'}), HTTP_FORBIDDEN
 
     # 新密码合法性校验
     if not validate_password(new_password):
