@@ -2,7 +2,8 @@
 from db.database import db
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
-
+from .test_data import INITIAL_TAGS
+from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR
 
 class User(db.Model):
     """用户模型 - 存储用户账户信息"""
@@ -13,7 +14,7 @@ class User(db.Model):
     username = db.Column(db.String(80), unique=True, nullable=False, index=True)
     nickname = db.Column(db.String(80), nullable=False, default='用户')
     bio = db.Column(db.String(200), nullable=True)  # 个人简介
-    avatar_url = db.Column(db.String(500), nullable=True)  # 头像URL
+    avatar_url = db.Column(db.Text, default='/default-avatar.jpg')
     password_hash = db.Column(db.String(200), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -57,26 +58,33 @@ class Task(db.Model):
     
     # 外键（实现用户分离的关键）
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
-    tag_id = db.Column(db.Integer, db.ForeignKey('tags.id'), nullable=True, index=True)
-    
-    # 关系定义
-    user = db.relationship('User', back_populates='tasks')
-    tag = db.relationship('Tag', back_populates='tasks')
+    # 删除标签时，任务的tag_id设置为NULL，即无标签
+    tag_id = db.Column(db.Integer, db.ForeignKey('tags.id', ondelete='SET NULL'))
+    tag_ref = db.relationship('Tag', backref='associated_tasks')
+
     
     def to_dict(self):
         """序列化为字典"""
+        now = datetime.utcnow()
+        # 如果有截止日期，且未完成，且当前时间已过截止日期，则判定为过期
+        is_overdue = self.deadline is not None and self.status != 'done' and self.deadline < now
         return {
             'id': self.id,
             'title': self.title,
             'description': self.description,
+            'tag_id': self.tag_id,
+            'tag': self.tag_ref.to_dict() if self.tag_ref else {
+                "id": None, 
+                "name": DEFAULT_TAG_NAME, 
+                "color": DEFAULT_TAG_COLOR
+            },
             'status': self.status,
             'priority': self.priority,
             'deadline': self.deadline.isoformat() if self.deadline else None,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
             'user_id': self.user_id,
-            'tag_id': self.tag_id,
-            'tag': self.tag.to_dict() if self.tag else None
+            'is_overdue': is_overdue,
         }
 
 
@@ -86,15 +94,15 @@ class Tag(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(50), nullable=False)
-    color = db.Column(db.String(7), default='#3B82F6')  # 颜色代码，如 #FF0000
+    color = db.Column(db.String(7), default=DEFAULT_TAG_COLOR) 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     # 外键
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
     
-    # 关系定义
-    user = db.relationship('User', back_populates='tags')
-    tasks = db.relationship('Task', back_populates='tag')
+    # 同一个用户下标签名不能重复
+    __table_args__ = (db.UniqueConstraint('user_id', 'name', name='_user_tag_uc'),)
+
     
     def to_dict(self):
         """序列化为字典"""
@@ -102,6 +110,23 @@ class Tag(db.Model):
             'id': self.id,
             'name': self.name,
             'color': self.color,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
-            'user_id': self.user_id
         }
+    
+
+@event.listens_for(User, 'after_insert')
+def provide_default_tags(mapper, connection, target):
+    """
+    当新的 User 插入数据库后，自动触发此函数
+    """
+    tag_table = Tag.__table__
+    connection.execute(
+        tag_table.insert(),
+        [
+            {
+                "name": tag['name'], 
+                "color": tag['color'], 
+                "user_id": target.id
+            } 
+            for tag in INITIAL_TAGS
+        ]
+    )

@@ -8,6 +8,7 @@ from app import create_app
 from db import db
 from db.models import User, Task, Tag
 from datetime import datetime, timedelta
+from db.test_data import INITIAL_TAGS
 
 def init_database():
     """初始化数据库"""
@@ -41,12 +42,7 @@ def create_test_data():
     
     # 2. 创建测试标签
     tags = []
-    tags_data = [
-        {'name': '工作', 'color': '#3B82F6'},  # 蓝色
-        {'name': '个人', 'color': '#10B981'},  # 绿色
-        {'name': '学习', 'color': '#F59E0B'},  # 橙色
-        {'name': '紧急', 'color': '#EF4444'}   # 红色
-    ]
+    tags_data = INITIAL_TAGS
     
     for tag_data in tags_data:
         tag = Tag(
