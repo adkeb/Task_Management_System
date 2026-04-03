@@ -1,7 +1,7 @@
-# backend/db/models.py
 from db.database import db
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
+from sqlalchemy import event
 from .test_data import INITIAL_TAGS
 from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR
 

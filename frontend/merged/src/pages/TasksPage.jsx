@@ -3,7 +3,6 @@ import {
     ClipboardList, ChevronDown,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { getTasksApi, createTaskApi, updateTaskApi, deleteTaskApi } from '../api/tasks';
 import { getTagsApi } from '../api/tags';
 import { fetchMeApi } from '../api/auth';

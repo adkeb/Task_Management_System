@@ -24,7 +24,7 @@ def init_database():
         print("✓ 已创建所有表")
         
         # 创建测试数据
-        create_test_data()
+        # create_test_data()
 
 def create_test_data():
     """创建测试数据"""
