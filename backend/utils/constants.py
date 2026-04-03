@@ -23,3 +23,5 @@ DEFAULT_TAG_OBJECT = {
     "name": DEFAULT_TAG_NAME,
     "color": DEFAULT_TAG_COLOR
 }
+
+MAX_TAGS = 10
