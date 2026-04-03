@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from sqlalchemy import case, nullslast, func
+from sqlalchemy.orm import joinedload
 from datetime import datetime
 from db import db
 from db.models import Task
@@ -18,7 +19,9 @@ tasks_bp = Blueprint('tasks', __name__)
 @jwt_required()
 def get_tasks():
     user_id = get_jwt_identity()
-    query = Task.query.filter_by(user_id=user_id)
+    # query = Task.query.filter_by(user_id=user_id)
+    query = Task.query.options(joinedload(Task.tag_ref)).filter_by(user_id=user_id)
+
 
     # 全景图只返回坐标计算需要的核心字段，减少网络传输负担
     view = request.args.get('view')
