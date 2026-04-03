@@ -31,7 +31,7 @@ def get_tasks():
             "p": t.priority, # 缩写键名进一步减小 JSON 体积
             "s": t.status,
             "d": t.deadline.isoformat() if t.deadline else None,
-            "c": t.tag.color if t.tag else DEFAULT_TAG_COLOR,
+            "c": t.tag_ref.color if t.tag_ref else DEFAULT_TAG_COLOR,
         } for t in query.all()])
     
     # 获取筛选参数
