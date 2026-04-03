@@ -1,0 +1,103 @@
+import React from 'react';
+import { Edit2, Trash2 } from 'lucide-react';
+import { PriorityTag, StatusTag } from './TaskTags';
+import { formatRelativeTime, formatDeadlineWithWeek } from '../utils/time';
+import { TAG_CONFIG } from '../constants/index';
+
+
+const TaskCard = ({
+    task,
+    isManagementMode,
+    isSelected,
+    isLoading,
+    onCardClick,
+    onSelectChange,
+    onEditClick,
+    onDeleteClick
+}) => {
+    const tag = task.tag || {};
+    const hasTag = tag.id && tag.name && tag.color;
+    const tagColor = hasTag ? tag.color : TAG_CONFIG.DEFAULT_COLOR; // 如果没有标签，使用默认
+
+    return (
+        <div
+            onClick={() => onCardClick(task)}
+            className={`relative group bg-white p-3 md:p-5 rounded-xl border transition-all duration-300 cursor-pointer
+                hover:-translate-y-1 hover:shadow-lg active:scale-[0.98]
+                ${isManagementMode ? 'border-blue-200 ring-2 ring-blue-50' : 'border-gray-100'}
+                ${isLoading ? 'opacity-70' : 'opacity-100'}
+            `}
+        >
+            {/* 选中时的半透明遮罩 */}
+            {isSelected && (
+                <div className="absolute inset-0 bg-black/5 rounded-xl pointer-events-none"></div>
+            )}
+
+            <div className="flex justify-between items-center mb-1 md:mb-3">
+                <div className="flex items-center space-x-2 truncate">
+                    {/* 彩色书签标记 */}
+                    {hasTag && (
+                        <div
+                            className="w-1 md:w-1.5 h-4 md:h-5 rounded-full shrink-0"
+                            style={{ backgroundColor: tagColor }}
+                        ></div>
+                    )}
+                    <h4 className="font-bold text-gray-800 text-sm md:text-lg truncate pr-2 leading-tight" title={task.title}>
+                        {task.title}
+                    </h4>
+                </div>
+
+                <div className="flex items-center space-x-1 md:space-x-2 shrink-0">
+                    <PriorityTag priority={task.priority} />
+
+                    {isManagementMode && (
+                        <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onClick={(e) => e.stopPropagation()} // 防止触发卡片详情
+                            onChange={() => onSelectChange(task.id)}
+                            className="w-4 h-4 md:w-5 md:h-5 cursor-pointer accent-blue-600"
+                        />
+                    )}
+                </div>
+            </div>
+
+            <p className="text-gray-500 text-[11px] md:text-sm line-clamp-1 md:line-clamp-2 mb-2 md:mb-4 h-4 md:h-10">
+                {task.description || "暂无描述"}
+            </p>
+
+            <p className="text-gray-400 text-[10px] mb-3 font-medium uppercase tracking-wider">
+                更新于 {formatRelativeTime(task.updated_at)}
+            </p>
+
+            <div className="flex justify-between items-center text-xs mt-4">
+                <div className="flex items-center space-x-2 text-gray-400">
+                    <StatusTag status={task.status} />
+                    <span className="ml-auto font-medium">
+                        {task.deadline ? formatDeadlineWithWeek(task.deadline) : ''}
+                    </span>
+                </div>
+
+                {/* 悬浮操作条 */}
+                {!isManagementMode && (
+                    <div className="opacity-0 group-hover:opacity-100 transition-opacity flex space-x-1">
+                        <button
+                            onClick={(e) => { e.stopPropagation(); onEditClick(task); }}
+                            className="p-1.5 hover:bg-blue-50 rounded-lg text-blue-600 transition-colors"
+                        >
+                            <Edit2 size={14} />
+                        </button>
+                        <button
+                            onClick={(e) => { e.stopPropagation(); onDeleteClick(task.id); }}
+                            className="p-1.5 hover:bg-red-50 rounded-lg text-red-600 transition-colors"
+                        >
+                            <Trash2 size={14} />
+                        </button>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
+export default TaskCard;
