@@ -148,7 +148,9 @@ const PanoramaPage = () => {
                     <div className="animate-in fade-in slide-in-from-right-4 duration-300">
                         <h2 className="text-xl font-bold mb-4">{selectedTask.title}</h2>
                         <div className="mb-6"><TaskTag tag={selectedTask.tag} /></div>
-                        <p className="text-gray-400 text-sm leading-relaxed mb-8">{selectedTask.description || "无详细描述"}</p>
+                        <p className="text-gray-400 text-sm leading-relaxed break-words whitespace-pre-wrap">
+                            {selectedTask.description || "无详细描述"}
+                        </p>
                         <div className="mt-auto space-y-2 text-[10px] text-gray-500 uppercase font-bold">
                             <div>截止日期: {selectedTask.deadline || "未设置"}</div>
                             <div>当前状态: {selectedTask.status}</div>
