@@ -29,3 +29,13 @@ export const registerApi = (data) => {
         data
     });
 };
+
+/**
+ * 获取当前登录用户信息
+ */
+export const fetchMeApi = () => {
+    return request({
+        url: '/auth/me',
+        method: 'get'
+    });
+};

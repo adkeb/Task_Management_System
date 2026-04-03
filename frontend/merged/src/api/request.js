@@ -31,11 +31,21 @@ service.interceptors.response.use(
         return response.data;
     },
     (error) => {
-        // 将后端的错误 message 提取出来，供 UI 层的震动气泡使用
-        const message = error.response?.data?.message || '网络繁忙，请稍后再试';
+        // 获取错误状态码 
+        const status = error.response?.status;
+        const message = error.response?.data?.message || error.response?.data?.error || '网络繁忙，请稍后再试';
+
+        // 如果收到 401 错误，说明登录失效 
+        if (status === HTTP_STATUS.UNAUTHORIZED) {
+            console.warn("登录已失效，正在清理凭证...");
+            // 清除本地存储中的 token 和用户信息 
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+        }
+
         return Promise.reject({
             message,
-            status: error.response?.status,
+            status: status,
             data: error.response?.data
         });
     }
