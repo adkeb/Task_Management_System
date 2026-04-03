@@ -23,8 +23,9 @@ Task_Management_System/
 ├── backend/                    # 后端服务
 │   ├── api/                    # API 接口层
 │   │   ├── auth.py            # 认证接口（注册/登录/me）
+│   │   ├── tags.py            # 标签管理接口
 │   │   ├── tasks.py           # 任务 CRUD 接口
-│   │   └── responses.py       # 统一响应格式
+│   │   ├── users.py           # 用户资料管理接口
 │   ├── db/                     # 数据库层
 │   │   ├── database.py        # SQLAlchemy 实例
 │   │   ├── models.py          # User/Task/Tag 模型
@@ -43,12 +44,21 @@ Task_Management_System/
 │   │   │   ├── auth.js        # 认证 API
 │   │   │   ├── tasks.js       # 任务 API
 │   │   │   └── const.js       # 常量定义
+│   │   │   ├── tags.js        # 标签相关 API
+│   │   │   └── users.js       # 用户资料 API
 │   │   ├── pages/             # 页面组件
 │   │   │   ├── Login.jsx      # 登录页面
 │   │   │   ├── Register.jsx   # 注册页面
-│   │   │   └── Task.jsx       # 任务管理页面
+│   │   │   ├── TasksPage.jsx  # 任务列表主页
+│   │   │   ├── PanoramaPage.jsx # 任务全景视图页
+│   │   │   └── ProfilePage.jsx # 个人信息主页
 │   │   ├── components/        # 公共组件
 │   │   │   └── ProtectedRoute.jsx  # 路由守卫
+│   │   │   ...                   # 更多任务管理页面组件
+│   │   ├── constants/
+│   │   │   └── index.js       # 全局常量配置
+│   │   ├── utils/
+│   │   │   └── time.js        # 时间处理与时区转换工具
 │   │   ├── App.jsx            # 路由配置
 │   │   └── main.jsx           # 入口文件
 │   ├── index.html             # HTML 模板
@@ -59,10 +69,52 @@ Task_Management_System/
 ```
 
 ---
+## 一、启动指南
 
-## 一、后端 API 设计
+### 1.1 后端启动
 
-### 1.1 认证接口 (`/api/auth`)
+```bash
+# 进入后端目录
+cd backend
+
+# 安装依赖
+pip3 install -r requirements.txt
+
+# 初始化数据库
+python3 db/init_db.py
+
+# 启动服务
+python3 app.py
+```
+
+后端地址: `http://localhost:5000`
+
+### 1.2 前端启动
+
+```bash
+# 进入前端目录
+cd frontend/merged
+
+# 安装依赖
+npm install
+
+# 启动开发服务器
+npm run dev
+```
+
+前端地址: `http://localhost:5173`
+
+### 1.3 访问应用
+
+1. 打开浏览器访问 `http://localhost:5173`
+2. 注册新账号或使用测试账号登录
+3. 进入任务管理页面进行任务操作
+
+---
+
+## 二、后端 API 设计
+
+### 2.1 认证接口 (`/api/auth`)
 
 | 方法 | 端点 | 说明 | 请求体 | 响应 |
 |------|------|------|--------|------|
@@ -70,7 +122,7 @@ Task_Management_System/
 | POST | `/login` | 用户登录 | `{username, password}` | `{access_token, user_id, username}` |
 | GET | `/me` | 获取当前用户 | - (需认证) | `{id, username, nickname, ...}` |
 
-### 1.2 任务接口 (`/api/tasks`)
+### 2.2 任务接口 (`/api/tasks`)
 
 | 方法 | 端点 | 说明 | 认证 | 请求体 |
 |------|------|------|------|--------|
@@ -80,52 +132,58 @@ Task_Management_System/
 | PUT | `/<id>` | 更新任务 | ✅ | `{title, description, status, priority, deadline}` |
 | DELETE | `/<id>` | 删除任务 | ✅ | - |
 
-### 1.3 数据模型设计
+### 2.3 数据模型设计
 
 #### User 模型
-```python
 {
     id: int,                    # 主键
-    username: str,              # 唯一，4-20位字母/数字/下划线
-    nickname: str,              # 默认"用户"
-    bio: str,                   # 个人简介（可选）
-    avatar_url: str,            # 头像 URL（可选）
-    password_hash: str,         # 哈希存储
-    created_at: datetime,       # 创建时间
-    updated_at: datetime        # 更新时间
+    username: str,              # 唯一，20位限制，必填
+    password_hash: str,         # 哈希存储，128位限制
+    nickname: str,              # 昵称，20位限制
+    avatar_url: str,            # 头像路径或 Base64（Text 类型），默认 '/default-avatar.jpg'
+    bio: str,                   # 个人简介，200位限制，有默认值
+    created_at: datetime,       # 创建时间，默认为 UTC 
+    tags: list[Tag],            # 关联的标签列表（级联删除）
+    tasks: list[Task]           # 关联的任务列表（级联删除）
 }
-```
+
 
 #### Task 模型
-```python
 {
     id: int,                    # 主键
-    title: str,                 # 1-100字符，必填
-    description: str,           # 描述（可选）
-    status: str,                # pending / in_progress / done
-    priority: str,              # low / medium / high
+    title: str,                 # 标题，100字符限制，必填
+    description: str,           # 详细描述（Text 类型）
+    status: str,                # 状态，默认 'pending'
+    priority: str,              # 优先级，默认 'medium'
     deadline: datetime,         # 截止时间（可选）
-    created_at: datetime,       # 创建时间
-    updated_at: datetime,       # 更新时间
-    user_id: int,               # 外键，关联用户
-    tag_id: int                 # 外键，关联标签（可选）
+    created_at: datetime,       # 创建时间，默认为 UTC
+    updated_at: datetime,       # 最后更新时间（自动触发更新）
+    user_id: int,               # 外键，关联 users.id
+    tag_id: int,                # 外键，关联 tags.id（删除标签时置空）
+    is_overdue: bool            # 动态字段：基于当前 UTC 时间判定是否过期
 }
-```
 
-
+#### Tag 模型
+{
+    id: int,                    # 主键
+    name: str,                  # 标签名，20字符限制，必填
+    color: str,                 # 十六进制颜色值，默认 DEFAULT_TAG_COLOR
+    user_id: int,               # 外键，关联 users.id
+    # 约束：同一个 user_id 下 name 必须唯一
+}
 
 ---
 
-## 二、数据库仓库设计
+## 三、数据库仓库设计
 
 
-## 三、前端登录页面设计
+## 四、前端登录页面设计
 
-### 3.1 页面概述
+### 4.1 页面概述
 
 登录页面提供用户身份认证入口，支持新用户注册和已有用户登录。
 
-### 3.2 路由配置
+### 4.2 路由配置
 
 ```jsx
 // 公开路由
@@ -140,7 +198,7 @@ Task_Management_System/
 } />
 ```
 
-### 3.3 核心功能
+### 4.3 核心功能
 
 | 功能 | 说明 |
 |------|------|
@@ -150,7 +208,7 @@ Task_Management_System/
 | 错误提示 | 统一的错误消息展示 |
 | 路由守卫 | 未登录访问受保护页面自动跳转登录 |
 
-### 3.4 表单验证规则
+### 4.4 表单验证规则
 
 ```javascript
 // 用户名：4-20位字母/数字/下划线
@@ -160,7 +218,7 @@ const USERNAME_REGEX = /^[a-zA-Z0-9_]{4,20}$/;
 const PASSWORD_REGEX = /^(?=.*[a-zA-Z])(?=.*\d).{6,64}$/;
 ```
 
-### 3.5 登录流程
+### 4.5 登录流程
 
 ```
 用户输入凭证
@@ -176,7 +234,7 @@ const PASSWORD_REGEX = /^(?=.*[a-zA-Z])(?=.*\d).{6,64}$/;
 跳转到 /tasks 任务页面
 ```
 
-### 3.6 Token 管理
+### 4.6 Token 管理
 
 - **存储位置**: `localStorage`
 - **自动注入**: Axios 请求拦截器自动添加 `Authorization` 头
@@ -184,52 +242,34 @@ const PASSWORD_REGEX = /^(?=.*[a-zA-Z])(?=.*\d).{6,64}$/;
 
 ---
 
-## 四、前端任务页面设计
+## 五、前端任务页面设计
 
-### 4.1 页面概述
+### 5.1 页面概述
 
 任务管理页面是系统的核心功能界面，提供任务的完整生命周期管理。
 
-### 4.2 功能清单
+### 5.2 功能清单
 
 | 功能 | 说明 |
 |------|------|
 | 任务列表 | 卡片式布局，展示所有任务 |
-| 创建任务 | 模态框表单，支持标题、描述、状态、优先级、截止时间 |
+| 创建任务 | 模态框表单，支持标题、描述、状态、优先级、截止时间、标签 |
 | 编辑任务 | 模态框回填数据，支持修改 |
 | 删除任务 | 确认弹窗，防止误删 |
-| 刷新列表 | 手动刷新任务数据 |
-| 退出登录 | 清除 token，跳转登录页 |
-| 任务统计 | 显示任务总数 |
+| 全景视图 | 展示任务分布及总体统计数据 |
+| 任务分页 | 卡片式布局确保大数据量下的页面性能 |
+| 管理模式 | 在列表直接编辑任务或批量删除 |
+| 自定义标签 | 支持为任务分配颜色标签 |
+| 过滤排序 | 提供基于状态、优先级、标签及时间的实时筛选 |
+| 个人信息管理 |支持用户修改昵称、头像及个人简介 |
 
-### 4.3 页面布局
-
-```
-┌─────────────────────────────────────────────────────────┐
-│  Personal Task Workspace                   当前用户: xxx │
-│  我的任务                                    [刷新] [退出] │
-├─────────────────────────────────────────────────────────┤
-│  任务总数: 5                              [创建任务]      │
-├─────────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────────────┐│
-│  │  任务标题                     [状态] [优先级]        ││
-│  │  任务描述                                          ││
-│  │  截止时间: 2024-04-01    创建时间: 2024-03-25      ││
-│  │  更新时间: 2024-03-26                [编辑] [删除]  ││
-│  └─────────────────────────────────────────────────────┘│
-│  ┌─────────────────────────────────────────────────────┐│
-│  │  ... 更多任务卡片 ...                                ││
-│  └─────────────────────────────────────────────────────┘│
-└─────────────────────────────────────────────────────────┘
-```
-
-### 4.4 状态/优先级映射
+### 5.3 状态/优先级映射
 
 **任务状态**:
 
 | 后端值 | 显示文本 | 样式 |
 |--------|----------|------|
-| `pending` | 待处理 | 灰色/橙色标签 |
+| `pending` | 待处理 | 黄色标签 |
 | `in_progress` | 进行中 | 蓝色标签 |
 | `done` | 已完成 | 绿色标签 |
 
@@ -237,11 +277,11 @@ const PASSWORD_REGEX = /^(?=.*[a-zA-Z])(?=.*\d).{6,64}$/;
 
 | 后端值 | 显示文本 | 样式 |
 |--------|----------|------|
-| `low` | 低 | 灰色标签 |
+| `low` | 低 | 绿色标签 |
 | `medium` | 中 | 蓝色标签 |
 | `high` | 高 | 红色标签 |
 
-### 4.5 API 调用封装
+### 5.4 API 调用封装
 
 ```javascript
 // 请求拦截器自动注入 token
@@ -263,7 +303,7 @@ service.interceptors.response.use(
 );
 ```
 
-### 4.6 数据流程
+### 5.5 数据流程
 
 ```
 页面加载
@@ -281,7 +321,7 @@ service.interceptors.response.use(
 用户操作 → 调用对应 API → 刷新列表
 ```
 
-### 4.7 安全措施
+### 5.6 安全措施
 
 - **XSS 防护**: 动态内容使用 `textContent` 或 React 自动转义
 - **认证保护**: 所有任务操作需要有效 token
@@ -290,62 +330,7 @@ service.interceptors.response.use(
 
 ---
 
-## 五、启动指南
-
-### 5.1 后端启动
-
-```bash
-# 进入后端目录
-cd backend
-
-# 安装依赖
-pip3 install -r requirements.txt
-
-# 初始化数据库
-python3 db/init_db.py
-
-# 启动服务
-python3 app.py
-```
-
-后端地址: `http://localhost:5000`
-
-### 5.2 前端启动
-
-```bash
-# 进入前端目录
-cd frontend/merged
-
-# 安装依赖
-npm install
-
-# 启动开发服务器
-npm run dev
-```
-
-前端地址: `http://localhost:5173`
-
-### 5.3 访问应用
-
-1. 打开浏览器访问 `http://localhost:5173`
-2. 注册新账号或使用测试账号登录
-3. 进入任务管理页面进行任务操作
-
----
-
-## 六、团队分工
-
-| 成员 | 负责模块 |
-|------|----------|
-| 成员1 | 后端数据库层 (`backend/db/`) |
-| 成员2 | 后端 API 接口层 (`backend/api/`) |
-| 成员3 | 前端登录/注册页面 (`src/pages/Login.jsx`, `Register.jsx`) |
-| 成员4 | 前端任务管理页面 (`src/pages/Task.jsx`) |
-
-
----
-
-## 七、版本历史
+## 六、版本历史
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
