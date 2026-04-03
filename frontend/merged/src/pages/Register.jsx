@@ -3,6 +3,8 @@ import { USERNAME_REGEX, PASSWORD_REGEX, registerApi } from '../api/auth';
 import { HTTP_STATUS } from '../api/const';
 import { Eye, EyeOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import StatusModal from '../components/StatusModal';
+
 
 /**
  * 注册页面组件
@@ -17,6 +19,7 @@ const Register = () => {
     const [showPassword, setShowPassword] = useState(false); // 密码可见性
     const [isAgreed, setIsAgreed] = useState(false);         // 协议勾选
     const [showModal, setShowModal] = useState(false);       // 协议弹窗控制
+    const [showSuccessModal, setShowSuccessModal] = useState(false);
 
     // 反馈状态
     const [shakeField, setShakeField] = useState('');       // 当前震动的字段 ('username' | 'password')
@@ -48,12 +51,10 @@ const Register = () => {
             if (res.token) {
                 localStorage.setItem('token', res.token);
                 localStorage.setItem('user', JSON.stringify({ username: res.username }));
-                alert('账号创建成功，已自动登录！');
                 navigate('/tasks'); // 立即跳转到任务页
             } else {
-                // 如果后端注册不给 token，只给成功消息，则跳回登录页
-                alert('注册成功，请登录！')
-                navigate('/login');
+                // 如果后端注册不给 token，只给成功消息，则显示成功弹窗提示用户登录
+                setShowSuccessModal(true);
             }
         } catch (err) {
             // err.data.error 对应后端 jsonify({'error': '...'}) 
@@ -141,14 +142,6 @@ const Register = () => {
                     <h2 className="text-3xl font-bold text-gray-800">创建账号</h2>
                     <p className="text-gray-400 mt-2">加入我们，开始高效管理任务</p>
                 </div>
-
-                {/* 报错信息显示区：使用了你代码里的 errorMessage */}
-                {errorMessage && (
-                    <div className={`mb-4 p-3 rounded-xl bg-red-50 text-red-500 text-xs font-bold flex items-center animate-shake`}>
-                        <AlertCircle size={14} className="mr-2" />
-                        {errorMessage}
-                    </div>
-                )}
 
                 {/* 表单部分：绑定 handleFormSubmit */}
                 <form onSubmit={handleFormSubmit} className="space-y-6">
@@ -300,6 +293,18 @@ const Register = () => {
                         </div>
                     </div>
                 )}
+
+                {/* 注册成功提示弹窗 */}
+                <StatusModal
+                    isOpen={showSuccessModal}
+                    onClose={() => navigate('/login')} // 点击背景或关闭时跳转
+                    onConfirm={() => navigate('/login')} // 点击按钮时跳转
+                    title="注册成功！"
+                    content="您的账号已准备就绪，现在就去开启高效的一天吧。"
+                    type="success"
+                    buttonText="去登录"
+                />
+
             </div>
         </div>
     );

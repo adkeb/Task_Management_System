@@ -2,7 +2,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from db import db
 from db.models import Tag, Task
-from utils.constants import HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, DEFAULT_TAG_COLOR, HTTP_CONFLICT
+from utils.constants import HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, DEFAULT_TAG_COLOR, HTTP_CONFLICT, MAX_TAGS
 
 tags_bp = Blueprint('tags', __name__)
 
@@ -17,6 +17,10 @@ def get_tags():
 @jwt_required()
 def create_tag():
     user_id = get_jwt_identity()
+    current_count = Tag.query.filter_by(user_id=user_id).count()
+    if current_count >= MAX_TAGS:
+        return jsonify({'error': f'每个用户最多创建 {MAX_TAGS} 个标签'}), HTTP_BAD_REQUEST
+    
     data = request.get_json()
     name = data.get('name', '').strip()
     color = data.get('color', DEFAULT_TAG_COLOR)
@@ -32,6 +36,7 @@ def create_tag():
     db.session.add(new_tag)
     db.session.commit()
     return jsonify(new_tag.to_dict()), HTTP_CREATED
+
 
 @tags_bp.route('/<int:tag_id>', methods=['PUT'])
 @jwt_required()

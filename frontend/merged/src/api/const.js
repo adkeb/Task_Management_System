@@ -10,6 +10,13 @@ export const AUTH_CONFIG = {
 export const HTTP_STATUS = {
     CREATED: 201,
     BAD_REQUEST: 400,
+    UNAUTHORIZED: 401,
+    NOT_FOUND: 404,
     CONFLICT: 409, // 用户名已存在
     SERVER_ERROR: 500
+};
+
+export const PAGE_CONFIG = {
+    START_INDEX: 1,
+    PAGE_SIZE: 6
 };
