@@ -1,18 +1,21 @@
 import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
 import relativeTime from 'dayjs/plugin/relativeTime';
 dayjs.extend(relativeTime);
 dayjs.locale('zh-cn');
+dayjs.extend(utc);
 
 export const formatRelativeTime = (date) => {
     if (!date) return '未知时间';
-    return dayjs(date).fromNow();
+    // 1. 强制按 UTC 解析 2. 转为本地时区 3. 计算相对时间
+    return dayjs.utc(date).local().fromNow();
 };
 
 export const formatFullTime = (date) => {
     // 如果 date 为空、null 或 undefined，直接返回“未设置”
     if (!date || date === "") return '未设置';
 
-    const d = dayjs(date);
+    const d = dayjs.utc(date).local();
     // 如果传入的是乱码或者格式完全不对，dayjs 也会判定为无效
     if (!d.isValid()) return '未设置';
 
