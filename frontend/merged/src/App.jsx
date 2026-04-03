@@ -1,33 +1,52 @@
+import React from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Register from './pages/Register';
 import Login from './pages/Login';
-import Task from './pages/Task';                    // 新增任务页面
-import ProtectedRoute from './components/ProtectedRoute'; // 新增
+import TasksPage from './pages/TasksPage';
+import PanoramaPage from './pages/PanoramaPage';
+import ProtectedRoute from './components/ProtectedRoute';
+import ProfilePage from './pages/ProfilePage';
 
 function App() {
   return (
     <Router>
       <Routes>
-        {/* 公开路由 */}
-        <Route path="/login" element={<Login />} />
+        {/* 默认访问时跳转到注册页 */}
+        <Route path="/" element={<Navigate to="/register" />} />
         <Route path="/register" element={<Register />} />
-        
-        {/* 受保护的任务页面 */}
+        <Route path="/login" element={<Login />} />
+        {/* 任务管理页 */}
         <Route
           path="/tasks"
           element={
             <ProtectedRoute>
-              <Task />
+              <TasksPage />
             </ProtectedRoute>
           }
         />
-        
-        {/* 默认重定向 */}
-        <Route path="/" element={<Navigate to="/login" />} />
-        <Route path="*" element={<Navigate to="/login" />} />
+        {/* 全景视图页：独立路径并包裹守卫 */}
+        <Route
+          path="/panorama"
+          element={
+            <ProtectedRoute>
+              <PanoramaPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        {/* 保底路由：如果输错了地址，跳回注册或显示 404 */}
+        <Route path="*" element={<Navigate to="/register" />} />
       </Routes>
     </Router>
   );
 }
 
 export default App;
+
