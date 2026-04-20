@@ -6,9 +6,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app
 from db import db
-from db.models import User, Task, Tag
-from datetime import datetime, timedelta
-from db.test_data import INITIAL_TAGS
+
 
 def init_database():
     """初始化数据库"""
