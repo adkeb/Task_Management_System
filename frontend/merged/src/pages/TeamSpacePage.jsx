@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2 } from 'lucide-react';
+import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getTeamDetail, getTeamTasks } from '../api/teams';
+import { getTeamDetail, getTeamTasks, addTeamMember, updateMemberRole } from '../api/teams';
+import { getUserProfileApi } from '../api/users';
 
 const RoleBadge = ({ role }) => {
     switch(role?.toLowerCase()) {
@@ -23,6 +24,10 @@ const TeamSpacePage = () => {
     
     const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' or 'members'
     
+    // User Context
+    const [currentUser, setCurrentUser] = useState(null);
+    const currentUserRole = members.find(m => m.id === currentUser?.id)?.role?.toLowerCase() || 'member';
+
     // Team State
     const [teamData, setTeamData] = useState(null);
     const [members, setMembers] = useState([]);
@@ -32,19 +37,37 @@ const TeamSpacePage = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    // Add Member State
+    const [isAddingMember, setIsAddingMember] = useState(false);
+    const [newMemberUsername, setNewMemberUsername] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const refreshTeamData = async () => {
+        try {
+            const teamDetailRes = await getTeamDetail(teamId);
+            const detail = teamDetailRes?.team || teamDetailRes;
+            setTeamData(detail);
+            setMembers(detail?.members || []);
+        } catch (err) {
+            console.error("刷新团队数据失败:", err);
+        }
+    };
+
     useEffect(() => {
         const fetchTeamSpaceData = async () => {
             setIsLoading(true);
             setError(null);
             try {
-                // 并发获取团队详情与任务
-                const [teamDetailRes, tasksRes] = await Promise.all([
+                // 并发获取：团队详情、该团队任务列表、当前登录用户的资料(用于本地权限比对校验)
+                const [teamDetailRes, tasksRes, userRes] = await Promise.all([
                     getTeamDetail(teamId),
-                    getTeamTasks(teamId).catch(() => []) // 容错处理任务接口
+                    getTeamTasks(teamId).catch(() => []), // 容错处理任务接口
+                    getUserProfileApi()
                 ]);
                 
+                setCurrentUser(userRes);
+
                 // 处理团队基本信息和成员
-                // 根据后端可能的数据结构: { id, name, members: [...] }
                 const detail = teamDetailRes?.team || teamDetailRes;
                 setTeamData(detail);
                 setMembers(detail?.members || []);
@@ -64,6 +87,34 @@ const TeamSpacePage = () => {
         fetchTeamSpaceData();
     }, [teamId]);
 
+    // Role Management Action Handler
+    const handleUpdateRole = async (memberId, newRole) => {
+        if (currentUserRole !== 'owner') return; // Guard clause
+        try {
+            await updateMemberRole(teamId, memberId, { role: newRole });
+            await refreshTeamData();
+        } catch (err) {
+            alert(err.response?.data?.message || "修改角色失败");
+        }
+    };
+
+    const handleAddMember = async (e) => {
+        e.preventDefault();
+        if (!newMemberUsername.trim()) return;
+        
+        setIsSubmitting(true);
+        try {
+            await addTeamMember(teamId, { username: newMemberUsername.trim() });
+            setNewMemberUsername('');
+            setIsAddingMember(false);
+            await refreshTeamData();
+        } catch (err) {
+            alert(err.response?.data?.message || "添加成员失败");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
     const renderMembersTab = () => (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
             <div className="flex justify-between items-center mb-6">
@@ -71,10 +122,16 @@ const TeamSpacePage = () => {
                     <h3 className="text-xl font-bold text-gray-800">团队成员</h3>
                     <p className="text-sm text-gray-500 mt-1">管理团队内的所有人员与权限分配</p>
                 </div>
-                {/* 预留: Commit 6 添加成员入口 */}
-                <button className="hidden px-4 py-2 bg-emerald-50 text-emerald-600 rounded-lg font-bold hover:bg-emerald-100 transition-colors border border-emerald-100">
-                    + 邀请成员
-                </button>
+                {/* 仅 Owner 可邀请新成员 */}
+                {currentUserRole === 'owner' && (
+                    <button 
+                        onClick={() => setIsAddingMember(true)}
+                        className="flex items-center px-4 py-2 bg-emerald-50 text-emerald-600 rounded-lg font-bold hover:bg-emerald-100 transition-colors border border-emerald-100"
+                    >
+                        <Plus size={18} className="mr-1" />
+                        邀请成员
+                    </button>
+                )}
             </div>
             
             <div className="overflow-hidden border border-gray-100 rounded-xl">
@@ -104,8 +161,36 @@ const TeamSpacePage = () => {
                                     <RoleBadge role={member.role} />
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                    {/* 预留: Commit 6 操作管理 */}
-                                    <span className="text-gray-400 text-xs italic">仅拥有者可用</span>
+                                    {currentUserRole === 'owner' ? (
+                                        member.id !== currentUser?.id ? (
+                                            <div className="flex justify-end space-x-2">
+                                                {member.role?.toLowerCase() === 'admin' ? (
+                                                    <button 
+                                                        onClick={() => handleUpdateRole(member.id, 'Member')}
+                                                        className="flex items-center text-orange-500 hover:bg-orange-50 px-2 py-1 rounded-md transition-colors"
+                                                        title="降级为普通成员"
+                                                    >
+                                                        <ArrowDownCircle size={16} className="mr-1" />
+                                                        设为成员
+                                                    </button>
+                                                ) : (
+                                                    <button 
+                                                        onClick={() => handleUpdateRole(member.id, 'Admin')}
+                                                        className="flex items-center text-blue-600 hover:bg-blue-50 px-2 py-1 rounded-md transition-colors"
+                                                        title="提升为管理员"
+                                                    >
+                                                        <ArrowUpCircle size={16} className="mr-1" />
+                                                        设为管理
+                                                    </button>
+                                                )}
+                                                {/* 未来可补充 Kick 按钮移除成员逻辑 */}
+                                            </div>
+                                        ) : (
+                                            <span className="text-gray-400 text-xs italic">— 本人 —</span>
+                                        )
+                                    ) : (
+                                        <span className="text-gray-400 text-xs italic">仅拥有者可用</span>
+                                    )}
                                 </td>
                             </tr>
                         )) : (
@@ -231,6 +316,67 @@ const TeamSpacePage = () => {
                     </div>
                 </div>
             </div>
+
+            {/* 邀请/添加成员弹窗 */}
+            {isAddingMember && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">
+                    <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl border border-gray-100">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="text-xl font-bold text-gray-800">添加团队成员</h3>
+                            <button 
+                                onClick={() => setIsAddingMember(false)}
+                                className="text-gray-400 hover:text-gray-600 transition-colors"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        
+                        <form onSubmit={handleAddMember}>
+                            <div className="mb-6">
+                                <label htmlFor="username" className="block text-sm font-semibold text-gray-700 mb-2">
+                                    目标用户的 Username
+                                </label>
+                                <input 
+                                    id="username"
+                                    type="text" 
+                                    value={newMemberUsername}
+                                    onChange={(e) => setNewMemberUsername(e.target.value)}
+                                    placeholder="输入要添加的系统用户名" 
+                                    className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all outline-none"
+                                    autoFocus
+                                    required
+                                />
+                                <p className="text-xs text-gray-400 mt-2">
+                                    通过用户名精确搜索。新拉入的成员默认为 Member 权限，您可以在加入后调整他们的角色。
+                                </p>
+                            </div>
+                            
+                            <div className="flex justify-end space-x-3">
+                                <button 
+                                    type="button"
+                                    onClick={() => setIsAddingMember(false)}
+                                    className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold transition-colors"
+                                    disabled={isSubmitting}
+                                >
+                                    取消
+                                </button>
+                                <button 
+                                    type="submit"
+                                    disabled={isSubmitting || !newMemberUsername.trim()}
+                                    className="px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 rounded-lg font-bold shadow-md transition-all flex items-center"
+                                >
+                                    {isSubmitting ? (
+                                        <>
+                                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                                            邀请中...
+                                        </>
+                                    ) : '发送邀请'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </PageTransition>
     );
 };
