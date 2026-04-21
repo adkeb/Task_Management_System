@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getTeamDetail, getTeamTasks, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask } from '../api/teams';
+import { getTeamDetail, getTeamTasks, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask, deleteTeamTask } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
@@ -52,6 +52,8 @@ const TeamSpacePage = () => {
         mode: 'view', // 'create', 'view', 'edit'
         taskData: null
     });
+
+    const canManageTeamTasks = currentUserRole === 'admin' || currentUserRole === 'owner';
 
     const refreshTeamData = async () => {
         try {
@@ -130,6 +132,12 @@ const TeamSpacePage = () => {
         const taskToSubmit = taskModalConfig.taskData;
         if (!taskToSubmit || !taskToSubmit.title.trim()) return;
 
+        // Guard Code: 团队任务的创建/编辑仅允许 Owner/Admin
+        if (!canManageTeamTasks) {
+            alert('无权限：仅 Owner/Admin 可编辑团队任务');
+            return;
+        }
+
         const submitData = {
             ...taskToSubmit,
             deadline: taskToSubmit.deadline ? `${taskToSubmit.deadline}:00` : null
@@ -148,6 +156,29 @@ const TeamSpacePage = () => {
             setTasks(tasksData);
         } catch (err) {
             alert(err.data?.error || err.response?.data?.message || '保存任务失败，请检查网络');
+        }
+    };
+
+    const handleTaskDelete = async (taskId) => {
+        if (!taskId) return;
+
+        // Guard Code: 团队任务删除仅允许 Owner/Admin
+        if (!canManageTeamTasks) {
+            alert('无权限：仅 Owner/Admin 可删除团队任务');
+            return;
+        }
+
+        const confirmed = window.confirm('确认要删除该团队任务吗？此操作不可撤销。');
+        if (!confirmed) return;
+
+        try {
+            await deleteTeamTask(teamId, taskId);
+            setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
+            const tasksRes = await getTeamTasks(teamId).catch(() => []);
+            const tasksData = tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
+            setTasks(tasksData);
+        } catch (err) {
+            alert(err.response?.data?.message || '删除任务失败，请稍后重试');
         }
     };
 
@@ -275,24 +306,26 @@ const TeamSpacePage = () => {
                             onCardClick={() => {
                                 setTaskModalConfig({
                                     isOpen: true,
-                                    mode: 'edit',
+                                    mode: canManageTeamTasks ? 'edit' : 'view',
                                     taskData: { ...task }
                                 });
                             }} 
                             isManagementMode={false} // 使用常规模式来显示悬浮操作按钮
-                            hideActions={!(currentUserRole === 'admin' || currentUserRole === 'owner')}
+                            hideActions={!canManageTeamTasks}
                             isSelected={false} 
                             onSelectChange={() => {}} 
                             onEditClick={() => {
+                                if (!canManageTeamTasks) {
+                                    alert('无权限：仅 Owner/Admin 可编辑团队任务');
+                                    return;
+                                }
                                 setTaskModalConfig({
                                     isOpen: true,
                                     mode: 'edit',
                                     taskData: { ...task }
                                 });
                             }}
-                            onDeleteClick={(id) => {
-                                alert('待实现团队任务删除');
-                            }} 
+                            onDeleteClick={handleTaskDelete}
                         />
                     ))}
                 </div>
@@ -462,6 +495,7 @@ const TeamSpacePage = () => {
                 task={taskModalConfig.taskData}
                 setTask={(newTaskData) => setTaskModalConfig(prev => ({ ...prev, taskData: newTaskData }))}
                 onSave={handleTaskSave}
+                onDelete={() => handleTaskDelete(taskModalConfig.taskData?.id)}
                 allTags={[]} // 团队可能需要团队专属的标签体系，目前传空数组，支持内置状态
                 isTeamTask={true}
                 teamMembers={members}

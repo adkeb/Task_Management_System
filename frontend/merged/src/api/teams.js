@@ -76,3 +76,13 @@ export function createTeamTask(teamId, taskData) {
 export function updateTeamTask(teamId, taskId, taskData) {
   return request.put(`/teams/${teamId}/tasks/${taskId}`, taskData);
 }
+
+/**
+ * 删除团队任务 (Owner/Admin 权限)
+ * @param {number|string} teamId
+ * @param {number|string} taskId
+ * @returns {Promise}
+ */
+export function deleteTeamTask(teamId, taskId) {
+  return request.delete(`/teams/${teamId}/tasks/${taskId}`);
+}
