@@ -57,6 +57,20 @@ export function getTeamTasks(teamId) {
 }
 
 /**
+ * 获取分配给当前用户的团队任务
+ * @param {Object} params - 查询参数，例如 { sort_by, order }
+ * @returns {Promise}
+ */
+export function getAssignedTeamTasksApi(params = {}) {
+  return request.get('/teams/tasks/assigned', {
+    params: {
+      assigned_to: 'me',
+      ...params
+    }
+  });
+}
+
+/**
  * 在团队中创建任务 (Owner/Admin 权限)
  * @param {number|string} teamId 
  * @param {Object} taskData - 任务详情

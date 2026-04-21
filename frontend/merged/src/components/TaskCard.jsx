@@ -46,6 +46,15 @@ const TaskCard = ({
                     <h4 className="font-bold text-gray-800 text-sm md:text-lg truncate pr-2 leading-tight" title={task.title}>
                         {task.title}
                     </h4>
+                    {task.sourceLabel && (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
+                            task.sourceType === 'team'
+                                ? 'bg-indigo-100 text-indigo-700 border border-indigo-200'
+                                : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                        }`}>
+                            {task.sourceLabel}
+                        </span>
+                    )}
                 </div>
 
                 <div className="flex items-center space-x-1 md:space-x-2 shrink-0">

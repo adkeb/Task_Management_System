@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getTasksApi, createTaskApi, updateTaskApi, deleteTaskApi } from '../api/tasks';
+import { getAssignedTeamTasksApi } from '../api/teams';
 import { getTagsApi } from '../api/tags';
 import { fetchMeApi } from '../api/auth';
 import { PAGE_CONFIG } from '../api/const';
@@ -60,17 +61,75 @@ const TasksPage = () => {
     const fetchTasks = async () => {
         setIsLoading(true);
         try {
-            // 构造完整的请求参数
-            const params = {
-                page: currentPage,
-                size: pageSize,
-                ...queryConfig // 将 tag_id, sort_by, order 混入
+            // 1) 拉取个人任务（created_by=me）
+            const personalParams = {
+                ...queryConfig,
+            };
+            delete personalParams.tag_id; // tag 筛选在前端统一处理，避免与团队任务不一致
+            const personalRes = await getTasksApi(personalParams);
+            const personalRaw = personalRes?.items || (Array.isArray(personalRes) ? personalRes : []);
+            const personalTasks = personalRaw.map(task => ({
+                ...task,
+                sourceType: 'personal',
+                sourceLabel: '个人'
+            }));
+
+            // 2) 拉取分配给我的团队任务（assigned_to=me）
+            const teamAssignedRes = await getAssignedTeamTasksApi({
+                sort_by: queryConfig.sort_by,
+                order: queryConfig.order
+            }).catch(() => []);
+            const teamAssignedRaw = teamAssignedRes?.items || (Array.isArray(teamAssignedRes) ? teamAssignedRes : []);
+            const teamAssignedTasks = teamAssignedRaw.map(task => ({
+                ...task,
+                sourceType: 'team',
+                sourceLabel: task.team_name ? `团队:${task.team_name}` : '团队任务'
+            }));
+
+            // 3) 合并并统一筛选
+            let mergedTasks = [...personalTasks, ...teamAssignedTasks];
+            if (queryConfig.tag_id !== null) {
+                if (queryConfig.tag_id === 0) {
+                    mergedTasks = mergedTasks.filter(task => !task.tag_id);
+                } else {
+                    mergedTasks = mergedTasks.filter(task => task.tag_id === queryConfig.tag_id);
+                }
+            }
+
+            // 4) 前端排序（兜底，避免两类数据排序标准不一致）
+            const getSortWeight = (task) => {
+                if (queryConfig.sort_by === 'priority') {
+                    return { high: 3, medium: 2, low: 1 }[task.priority] || 0;
+                }
+                if (queryConfig.sort_by === 'status') {
+                    return { in_progress: 3, pending: 2, done: 1 }[task.status] || 0;
+                }
+                if (queryConfig.sort_by === 'deadline') {
+                    return task.deadline ? new Date(task.deadline).getTime() : null;
+                }
+                return task.created_at ? new Date(task.created_at).getTime() : 0;
             };
 
-            const res = await getTasksApi(params); // 使用更新后的 API
+            mergedTasks.sort((a, b) => {
+                const aVal = getSortWeight(a);
+                const bVal = getSortWeight(b);
+                if (aVal === null && bVal === null) return 0;
+                if (aVal === null) return 1;
+                if (bVal === null) return -1;
+                return queryConfig.order === 'asc' ? aVal - bVal : bVal - aVal;
+            });
 
-            setTaskList(res.items || []);
-            setTotalPages(res.pages || 1);
+            // 5) 前端分页
+            const pages = Math.max(1, Math.ceil(mergedTasks.length / pageSize));
+            const safePage = Math.min(currentPage, pages);
+            const start = (safePage - 1) * pageSize;
+            const pagedTasks = mergedTasks.slice(start, start + pageSize);
+
+            if (safePage !== currentPage) {
+                setCurrentPage(safePage);
+            }
+            setTaskList(pagedTasks);
+            setTotalPages(pages);
         } catch (err) {
             console.error("加载失败", err);
         } finally {
@@ -348,21 +407,39 @@ const TasksPage = () => {
                         //有数据，正常渲染任务列表
                         taskList.map(task => (
                             <TaskCard
-                                key={task.id}
+                                key={`${task.sourceType || 'personal'}-${task.id}`}
                                 task={task}
-                                isManagementMode={isManagementMode}
-                                isSelected={selectedIds.includes(task.id)}
+                                isManagementMode={isManagementMode && task.sourceType !== 'team'}
+                                isSelected={task.sourceType !== 'team' && selectedIds.includes(task.id)}
                                 isLoading={isLoading}
-                                onCardClick={handleCardClick}
+                                onCardClick={(selectedTask) => {
+                                    if (selectedTask.sourceType === 'team') {
+                                        setModalConfig({ isOpen: true, mode: 'view', taskData: { ...selectedTask } });
+                                        return;
+                                    }
+                                    handleCardClick(selectedTask);
+                                }}
+                                hideActions={task.sourceType === 'team'}
                                 onSelectChange={(id) => {
+                                    if (task.sourceType === 'team') return;
                                     setSelectedIds(prev =>
                                         prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
                                     );
                                 }}
                                 onEditClick={(task) => {
+                                    if (task.sourceType === 'team') {
+                                        alert('团队分配任务请在对应团队空间内操作');
+                                        return;
+                                    }
                                     setModalConfig({ isOpen: true, mode: 'edit', taskData: { ...task } });
                                 }}
-                                onDeleteClick={onClickDelete}
+                                onDeleteClick={() => {
+                                    if (task.sourceType === 'team') {
+                                        alert('团队分配任务请在对应团队空间内操作');
+                                        return;
+                                    }
+                                    onClickDelete(task.id);
+                                }}
                             />
                         ))
                     ) : (
