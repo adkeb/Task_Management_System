@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users, LayoutDashboard, ArrowLeft } from 'lucide-react';
+import { Users, LayoutDashboard, ArrowLeft, Plus } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getMyTeams } from '../api/teams';
+import { getMyTeams, createTeam } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
 
 const RoleBadge = ({ role }) => {
@@ -24,25 +24,54 @@ const TeamsPage = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [userInfo, setUserInfo] = useState(null);
 
+    // 创建团队的弹窗状态
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [newTeamName, setNewTeamName] = useState('');
+    const [isCreating, setIsCreating] = useState(false);
+
+    const fetchTeams = async () => {
+        setIsLoading(true);
+        try {
+            const teamsRes = await getMyTeams();
+            const teamsData = Array.isArray(teamsRes) ? teamsRes : (teamsRes?.teams || []);
+            setTeams(teamsData);
+        } catch (error) {
+            console.error('刷新团队列表失败:', error);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
     useEffect(() => {
         const fetchInitData = async () => {
             try {
-                const [userRes, teamsRes] = await Promise.all([
-                    getUserProfileApi(),
-                    getMyTeams()
-                ]);
+                const userRes = await getUserProfileApi();
                 setUserInfo(userRes);
-                // 兼容后端的各种可能返回结构
-                const teamsData = Array.isArray(teamsRes) ? teamsRes : (teamsRes?.teams || []);
-                setTeams(teamsData);
+                await fetchTeams();
             } catch (error) {
                 console.error('获取团队页面数据失败:', error);
-            } finally {
-                setIsLoading(false);
             }
         };
         fetchInitData();
     }, []);
+
+    const handleCreateTeam = async (e) => {
+        e.preventDefault();
+        if (!newTeamName.trim()) return;
+        
+        setIsCreating(true);
+        try {
+            await createTeam({ name: newTeamName.trim() });
+            setNewTeamName('');
+            setIsCreateModalOpen(false);
+            await fetchTeams(); // 创建成功后刷新列表
+        } catch (error) {
+            console.error('创建团队失败:', error);
+            alert(error.response?.data?.message || '创建团队失败');
+        } finally {
+            setIsCreating(false);
+        }
+    };
 
     return (
         <PageTransition>
@@ -75,6 +104,13 @@ const TeamsPage = () => {
                                     <span className="text-sm font-bold text-gray-700">{userInfo.nickname || userInfo.username}</span>
                                 </div>
                             )}
+                            <button
+                                onClick={() => setIsCreateModalOpen(true)}
+                                className="flex items-center space-x-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm font-bold"
+                            >
+                                <Plus size={20} />
+                                <span className="hidden md:inline">创建团队</span>
+                            </button>
                         </div>
                     </div>
 
@@ -130,6 +166,68 @@ const TeamsPage = () => {
                         </div>
                     )}
                 </div>
+
+                {/* 创建团队弹窗 */}
+                {isCreateModalOpen && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50 backdrop-blur-sm">
+                        <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl border border-gray-100">
+                            <div className="flex justify-between items-center mb-6">
+                                <h3 className="text-xl font-bold text-gray-800">创建新团队</h3>
+                                <button 
+                                    onClick={() => setIsCreateModalOpen(false)}
+                                    className="text-gray-400 hover:text-gray-600 transition-colors"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                            
+                            <form onSubmit={handleCreateTeam}>
+                                <div className="mb-6">
+                                    <label htmlFor="teamName" className="block text-sm font-semibold text-gray-700 mb-2">
+                                        团队名称 <span className="text-red-500">*</span>
+                                    </label>
+                                    <input 
+                                        id="teamName"
+                                        type="text" 
+                                        value={newTeamName}
+                                        onChange={(e) => setNewTeamName(e.target.value)}
+                                        placeholder="例如：前后端协作A组" 
+                                        className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all outline-none"
+                                        maxLength={64}
+                                        autoFocus
+                                        required
+                                    />
+                                    <p className="text-xs text-gray-400 mt-2">
+                                        创建团队后，你将自动成为该团队的 Owner，并可邀请其他成员加入。
+                                    </p>
+                                </div>
+                                
+                                <div className="flex justify-end space-x-3">
+                                    <button 
+                                        type="button"
+                                        onClick={() => setIsCreateModalOpen(false)}
+                                        className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold transition-colors"
+                                        disabled={isCreating}
+                                    >
+                                        取消
+                                    </button>
+                                    <button 
+                                        type="submit"
+                                        disabled={isCreating || !newTeamName.trim()}
+                                        className="px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 rounded-lg font-bold shadow-md transition-all flex items-center"
+                                    >
+                                        {isCreating ? (
+                                            <>
+                                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                                                创建中...
+                                            </>
+                                        ) : '确认创建'}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
             </div>
         </PageTransition>
     );
