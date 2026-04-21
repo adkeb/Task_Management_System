@@ -26,6 +26,17 @@ const TaskModal = ({
     const [error, setError] = useState('');
     const [isShaking, setIsShaking] = useState(false);
 
+    // 细粒度权限控制
+    const canEditAll = !isTeamTask || currentUserRole === 'admin' || currentUserRole === 'owner';
+    const canEditStatusOnly = isTeamTask && currentUserRole === 'member';
+
+    // 辅助函数判断某个字段当前是否应该渲染为输入控件
+    const renderAsInput = (fieldType) => {
+        if (isView) return false;
+        if (fieldType === 'status') return canEditAll || canEditStatusOnly;
+        return canEditAll;
+    };
+
     // 当用户开始输入时，自动清除错误状态
     const handleTitleChange = (e) => {
         const value = e.target.value;
@@ -70,10 +81,10 @@ const TaskModal = ({
                     {/* 标题部分 */}
                     <div className="relative">
                         <label className="text-xs font-bold uppercase text-gray-400">
-                            任务标题 <span className="text-red-500">*</span>
+                            任务标题 {renderAsInput('title') && <span className="text-red-500">*</span>}
                         </label>
 
-                        {!isView ? (
+                        {renderAsInput('title') ? (
                             <div className={isShaking ? 'animate-shake' : ''}>
                                 <input
                                     value={task.title}
@@ -98,7 +109,7 @@ const TaskModal = ({
                     {/* 描述 */}
                     <div className="relative">
                         <label className="block text-xs font-bold text-gray-400 uppercase mb-2">任务描述</label>
-                        {!isView ? (
+                        {renderAsInput('description') ? (
                             <>
                                 <textarea
                                     value={task.description || ''}
@@ -123,7 +134,7 @@ const TaskModal = ({
                     <div className="grid grid-cols-2 gap-6">
                         <div>
                             <label className="block text-xs font-bold text-gray-400 uppercase mb-2">状态</label>
-                            {!isView ? (
+                            {renderAsInput('status') ? (
                                 <select
                                     value={task.status}
                                     onChange={(e) => setTask({ ...task, status: e.target.value })}
@@ -139,7 +150,7 @@ const TaskModal = ({
                         </div>
                         <div>
                             <label className="block text-xs font-bold text-gray-400 uppercase mb-2">优先级</label>
-                            {!isView ? (
+                            {renderAsInput('priority') ? (
                                 <select
                                     value={task.priority}
                                     onChange={(e) => setTask({ ...task, priority: e.target.value })}
@@ -159,7 +170,7 @@ const TaskModal = ({
                     {isTeamTask && (
                         <div className="pt-2 border-t border-gray-100">
                             <label className="block text-xs font-bold text-gray-400 uppercase mb-2">任务执行人 (Assignee)</label>
-                            {(!isView && (currentUserRole === 'admin' || currentUserRole === 'owner')) ? (
+                            {renderAsInput('assignee') && (currentUserRole === 'admin' || currentUserRole === 'owner') ? (
                                 <select
                                     value={task.assignee_id || ''}
                                     onChange={(e) => setTask({ ...task, assignee_id: e.target.value })}
@@ -188,7 +199,7 @@ const TaskModal = ({
                             所属标签 {allTags.length >= TAG_CONFIG.MAX_COUNT && <span className="text-[10px] normal-case font-normal">(已达上限)</span>}
                         </label>
 
-                        {!isView ? (
+                        {renderAsInput('tag') ? (
                             <div className="flex flex-wrap gap-2 p-3 bg-gray-50/50 rounded-xl border border-dashed border-gray-200">
                                 {/* “无标签” 选项 */}
                                 <TaskTag
@@ -221,7 +232,7 @@ const TaskModal = ({
                     {/* 截止时间 */}
                     <div>
                         <label className="block text-xs font-bold text-gray-400 uppercase mb-2">截止时间</label>
-                        {!isView ? (
+                        {renderAsInput('deadline') ? (
                             <input
                                 type="datetime-local"
                                 value={task.deadline ? task.deadline.slice(0, 16).replace(' ', 'T') : ''}
@@ -248,9 +259,9 @@ const TaskModal = ({
                 )}
 
                 {/* 底部按钮 */}
-                {!isView && (
+                {(canEditAll || canEditStatusOnly) && (
                     <div className="p-6 bg-gray-50 border-t flex gap-3">
-                        {isEdit && (
+                        {isEdit && canEditAll && (
                             <button onClick={onDelete} className="px-4 py-2 text-red-500 font-medium hover:bg-red-50 rounded-lg transition-colors">
                                 删除
                             </button>
@@ -267,7 +278,7 @@ const TaskModal = ({
                             ${isCreate ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-blue-600 text-white hover:bg-blue-700'}
                             `}
                         >
-                            {isCreate ? '立即创建' : '保存修改'}
+                            {canEditStatusOnly ? '仅更新状态' : (isCreate ? '立即创建' : '保存修改')}
                         </button>
                     </div>
                 )}

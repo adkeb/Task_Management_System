@@ -275,7 +275,7 @@ const TeamSpacePage = () => {
                             onCardClick={() => {
                                 setTaskModalConfig({
                                     isOpen: true,
-                                    mode: (currentUserRole === 'admin' || currentUserRole === 'owner') ? 'edit' : 'view',
+                                    mode: 'edit',
                                     taskData: { ...task }
                                 });
                             }} 
