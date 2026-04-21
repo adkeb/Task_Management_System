@@ -1,0 +1,57 @@
+import request from './request';
+
+/**
+ * 获取当前用户所在的所有团队
+ * @returns {Promise}
+ */
+export function getMyTeams() {
+  return request.get('/teams');
+}
+
+/**
+ * 创建新团队
+ * @param {Object} data - 团队数据，例如: { name: '团队名称', description: '团队描述' }
+ * @returns {Promise}
+ */
+export function createTeam(data) {
+  return request.post('/teams', data);
+}
+
+/**
+ * 获取团队详情
+ * @param {number|string} teamId 
+ * @returns {Promise}
+ */
+export function getTeamDetail(teamId) {
+  return request.get(`/teams/${teamId}`);
+}
+
+/**
+ * 向团队中添加成员 (Owner 权限)
+ * @param {number|string} teamId 
+ * @param {Object} data - 成员数据，例如 { userId: 123 } 或 { username: 'xxx' }
+ * @returns {Promise}
+ */
+export function addTeamMember(teamId, data) {
+  return request.post(`/teams/${teamId}/members`, data);
+}
+
+/**
+ * 修改团队成员角色 (Owner 权限，可设置 Member/Admin)
+ * @param {number|string} teamId 
+ * @param {number|string} userId - 被修改角色的用户ID
+ * @param {Object} data - 新角色数据，例如 { role: 'Admin' }
+ * @returns {Promise}
+ */
+export function updateMemberRole(teamId, userId, data) {
+  return request.put(`/teams/${teamId}/members/${userId}/role`, data);
+}
+
+/**
+ * 获取团队的任务列表
+ * @param {number|string} teamId 
+ * @returns {Promise}
+ */
+export function getTeamTasks(teamId) {
+  return request.get(`/teams/${teamId}/tasks`);
+}
