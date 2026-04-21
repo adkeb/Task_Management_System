@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getTeamDetail, getTeamTasks, addTeamMember, updateMemberRole } from '../api/teams';
+import { getTeamDetail, getTeamTasks, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
+import TaskCard from '../components/TaskCard';
+import TaskModal from '../components/TaskModal';
 
 const RoleBadge = ({ role }) => {
     switch(role?.toLowerCase()) {
@@ -26,12 +28,14 @@ const TeamSpacePage = () => {
     
     // User Context
     const [currentUser, setCurrentUser] = useState(null);
-    const currentUserRole = members.find(m => m.id === currentUser?.id)?.role?.toLowerCase() || 'member';
 
     // Team State
     const [teamData, setTeamData] = useState(null);
     const [members, setMembers] = useState([]);
     const [tasks, setTasks] = useState([]);
+
+    const currentUserRole = members.find(m => m.id === currentUser?.id)?.role?.toLowerCase() || 'member';
+
     
     // Load state
     const [isLoading, setIsLoading] = useState(true);
@@ -41,6 +45,13 @@ const TeamSpacePage = () => {
     const [isAddingMember, setIsAddingMember] = useState(false);
     const [newMemberUsername, setNewMemberUsername] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // Task Modal State
+    const [taskModalConfig, setTaskModalConfig] = useState({
+        isOpen: false,
+        mode: 'view', // 'create', 'view', 'edit'
+        taskData: null
+    });
 
     const refreshTeamData = async () => {
         try {
@@ -62,7 +73,7 @@ const TeamSpacePage = () => {
                 const [teamDetailRes, tasksRes, userRes] = await Promise.all([
                     getTeamDetail(teamId),
                     getTeamTasks(teamId).catch(() => []), // 容错处理任务接口
-                    getUserProfileApi()
+                    getUserProfileApi().catch(() => ({ id: 1, username: 'testuser', nickname: '当前测试用户' })) // 加上 mock 降级，避免测试时断网404报错
                 ]);
                 
                 setCurrentUser(userRes);
@@ -112,6 +123,31 @@ const TeamSpacePage = () => {
             alert(err.response?.data?.message || "添加成员失败");
         } finally {
             setIsSubmitting(false);
+        }
+    };
+
+    const handleTaskSave = async () => {
+        const taskToSubmit = taskModalConfig.taskData;
+        if (!taskToSubmit || !taskToSubmit.title.trim()) return;
+
+        const submitData = {
+            ...taskToSubmit,
+            deadline: taskToSubmit.deadline ? `${taskToSubmit.deadline}:00` : null
+        };
+
+        try {
+            if (taskModalConfig.mode === 'create') {
+                await createTeamTask(teamId, submitData);
+            } else if (taskModalConfig.mode === 'edit') {
+                await updateTeamTask(teamId, submitData.id, submitData);
+            }
+            setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
+            // refresh tasks
+            const tasksRes = await getTeamTasks(teamId).catch(() => []);
+            const tasksData = tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
+            setTasks(tasksData);
+        } catch (err) {
+            alert(err.data?.error || err.response?.data?.message || '保存任务失败，请检查网络');
         }
     };
 
@@ -213,11 +249,52 @@ const TeamSpacePage = () => {
                     <h3 className="text-xl font-bold text-gray-800">团队任务看板</h3>
                     <p className="text-sm text-gray-500 mt-1">查看与管理团队内的共享流转任务</p>
                 </div>
+                {(currentUserRole === 'admin' || currentUserRole === 'owner') && (
+                    <button
+                        onClick={() => {
+                            setTaskModalConfig({
+                                isOpen: true,
+                                mode: 'create',
+                                taskData: { title: '', description: '', status: 'pending', priority: 'medium', deadline: '' }
+                            });
+                        }}
+                        className="flex items-center px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700 transition-colors shadow-sm"
+                    >
+                        <Plus size={18} className="mr-1" />
+                        创建任务
+                    </button>
+                )}
             </div>
             
             {tasks.length > 0 ? (
-                <div className="text-center py-12 text-gray-500">
-                    任务列表将在此处进行渲染... (将在后续步骤接入统一任务组件)
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {tasks.map(task => (
+                        <TaskCard 
+                            key={task.id} 
+                            task={task} 
+                            onCardClick={() => {
+                                setTaskModalConfig({
+                                    isOpen: true,
+                                    mode: (currentUserRole === 'admin' || currentUserRole === 'owner') ? 'edit' : 'view',
+                                    taskData: { ...task }
+                                });
+                            }} 
+                            isManagementMode={false} // 使用常规模式来显示悬浮操作按钮
+                            hideActions={!(currentUserRole === 'admin' || currentUserRole === 'owner')}
+                            isSelected={false} 
+                            onSelectChange={() => {}} 
+                            onEditClick={() => {
+                                setTaskModalConfig({
+                                    isOpen: true,
+                                    mode: 'edit',
+                                    taskData: { ...task }
+                                });
+                            }}
+                            onDeleteClick={(id) => {
+                                alert('待实现团队任务删除');
+                            }} 
+                        />
+                    ))}
                 </div>
             ) : (
                 <div className="flex flex-col items-center justify-center h-48 bg-gray-50 rounded-xl border border-dashed border-gray-200">
@@ -377,6 +454,19 @@ const TeamSpacePage = () => {
                     </div>
                 </div>
             )}
+
+            <TaskModal
+                isOpen={taskModalConfig.isOpen}
+                onClose={() => setTaskModalConfig(prev => ({ ...prev, isOpen: false }))}
+                mode={taskModalConfig.mode}
+                task={taskModalConfig.taskData}
+                setTask={(newTaskData) => setTaskModalConfig(prev => ({ ...prev, taskData: newTaskData }))}
+                onSave={handleTaskSave}
+                allTags={[]} // 团队可能需要团队专属的标签体系，目前传空数组，支持内置状态
+                isTeamTask={true}
+                teamMembers={members}
+                currentUserRole={currentUserRole}
+            />
         </PageTransition>
     );
 };

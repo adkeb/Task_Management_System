@@ -13,7 +13,10 @@ const TaskModal = ({
     onSave, // 保存/创建的回调
     onDelete, // 删除回调
     onEdit, // 切换到编辑模式的回调
-    allTags = [] // 接收标签列表
+    allTags = [], // 接收标签列表
+    isTeamTask = false, // 标记该控制模态框是否在团队上下文中
+    teamMembers = [], // 供指派的团队成员
+    currentUserRole = 'member' // 当前用户的权限（用于判断是否允许分配）
 }) => {
     if (!isOpen || !task) return null;
 
@@ -151,6 +154,33 @@ const TaskModal = ({
                             )}
                         </div>
                     </div>
+
+                    {/* 团队任务：指派人与权限 */}
+                    {isTeamTask && (
+                        <div className="pt-2 border-t border-gray-100">
+                            <label className="block text-xs font-bold text-gray-400 uppercase mb-2">任务执行人 (Assignee)</label>
+                            {(!isView && (currentUserRole === 'admin' || currentUserRole === 'owner')) ? (
+                                <select
+                                    value={task.assignee_id || ''}
+                                    onChange={(e) => setTask({ ...task, assignee_id: e.target.value })}
+                                    className="w-full px-3 py-2 border border-purple-100 rounded-lg outline-none cursor-pointer bg-white"
+                                >
+                                    <option value="">-- 未指派 --</option>
+                                    {teamMembers.map(member => (
+                                        <option key={member.id} value={member.id}>
+                                            {member.nickname || member.username} {member.role === 'Owner' || member.role === 'Admin' ? `(${member.role})` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <div className="py-2 text-sm text-gray-700 bg-gray-50 px-3 rounded-lg border border-gray-100">
+                                    {teamMembers.find(m => String(m.id) === String(task.assignee_id))?.nickname || 
+                                     teamMembers.find(m => String(m.id) === String(task.assignee_id))?.username || 
+                                     <span className="text-gray-400 italic">尚未指派执行人</span>}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* 标签字段 */}
                     <div className="relative">

@@ -55,3 +55,24 @@ export function updateMemberRole(teamId, userId, data) {
 export function getTeamTasks(teamId) {
   return request.get(`/teams/${teamId}/tasks`);
 }
+
+/**
+ * 在团队中创建任务 (Owner/Admin 权限)
+ * @param {number|string} teamId 
+ * @param {Object} taskData - 任务详情
+ * @returns {Promise}
+ */
+export function createTeamTask(teamId, taskData) {
+  return request.post(`/teams/${teamId}/tasks`, taskData);
+}
+
+/**
+ * 更新团队任务 (Owner/Admin 权限)
+ * @param {number|string} teamId 
+ * @param {number|string} taskId 
+ * @param {Object} taskData 
+ * @returns {Promise}
+ */
+export function updateTeamTask(teamId, taskId, taskData) {
+  return request.put(`/teams/${teamId}/tasks/${taskId}`, taskData);
+}
