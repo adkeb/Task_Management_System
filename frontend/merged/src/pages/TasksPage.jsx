@@ -66,8 +66,22 @@ const TasksPage = () => {
                 ...queryConfig,
             };
             delete personalParams.tag_id; // tag 筛选在前端统一处理，避免与团队任务不一致
-            const personalRes = await getTasksApi(personalParams);
-            const personalRaw = personalRes?.items || (Array.isArray(personalRes) ? personalRes : []);
+
+            // 优先用分页全量拉取，防止后端默认分页导致只拿到部分个人任务
+            const firstPersonalRes = await getTasksApi({ ...personalParams, page: 1, size: 200 });
+            let personalRaw = firstPersonalRes?.items || (Array.isArray(firstPersonalRes) ? firstPersonalRes : []);
+            const totalPersonalPages = firstPersonalRes?.pages || 1;
+
+            if (firstPersonalRes?.items && totalPersonalPages > 1) {
+                const restPageRequests = [];
+                for (let page = 2; page <= totalPersonalPages; page++) {
+                    restPageRequests.push(getTasksApi({ ...personalParams, page, size: 200 }));
+                }
+                const restPages = await Promise.all(restPageRequests);
+                const restItems = restPages.flatMap(res => res?.items || []);
+                personalRaw = [...personalRaw, ...restItems];
+            }
+
             const personalTasks = personalRaw.map(task => ({
                 ...task,
                 sourceType: 'personal',

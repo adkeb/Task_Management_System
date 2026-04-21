@@ -75,7 +75,7 @@ const TeamSpacePage = () => {
                 const [teamDetailRes, tasksRes, userRes] = await Promise.all([
                     getTeamDetail(teamId),
                     getTeamTasks(teamId).catch(() => []), // 容错处理任务接口
-                    getUserProfileApi().catch(() => ({ id: 1, username: 'testuser', nickname: '当前测试用户' })) // 加上 mock 降级，避免测试时断网404报错
+                    getUserProfileApi().catch(() => null) // 避免身份兜底造成误判权限
                 ]);
                 
                 setCurrentUser(userRes);
@@ -130,18 +130,31 @@ const TeamSpacePage = () => {
 
     const handleTaskSave = async () => {
         const taskToSubmit = taskModalConfig.taskData;
-        if (!taskToSubmit || !taskToSubmit.title.trim()) return;
+        if (!taskToSubmit) return;
 
-        // Guard Code: 团队任务的创建/编辑仅允许 Owner/Admin
-        if (!canManageTeamTasks) {
-            alert('无权限：仅 Owner/Admin 可编辑团队任务');
+        const isCreateMode = taskModalConfig.mode === 'create';
+        const isEditMode = taskModalConfig.mode === 'edit';
+
+        // Guard Code: 创建任务仅 Owner/Admin
+        if (isCreateMode && !canManageTeamTasks) {
+            alert('无权限：仅 Owner/Admin 可创建团队任务');
             return;
         }
 
-        const submitData = {
-            ...taskToSubmit,
-            deadline: taskToSubmit.deadline ? `${taskToSubmit.deadline}:00` : null
-        };
+        // Guard Code: 编辑任务允许 Owner/Admin 全量编辑，Member 仅更新状态
+        if (isEditMode && !canManageTeamTasks && currentUserRole !== 'member') {
+            alert('无权限：当前角色不可编辑团队任务');
+            return;
+        }
+
+        if (isCreateMode && !taskToSubmit.title?.trim()) return;
+
+        const submitData = (isEditMode && !canManageTeamTasks)
+            ? { status: taskToSubmit.status }
+            : {
+                ...taskToSubmit,
+                deadline: taskToSubmit.deadline ? `${taskToSubmit.deadline}:00` : null
+            };
 
         try {
             if (taskModalConfig.mode === 'create') {
@@ -306,7 +319,7 @@ const TeamSpacePage = () => {
                             onCardClick={() => {
                                 setTaskModalConfig({
                                     isOpen: true,
-                                    mode: canManageTeamTasks ? 'edit' : 'view',
+                                    mode: 'edit',
                                     taskData: { ...task }
                                 });
                             }} 
