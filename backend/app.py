@@ -7,6 +7,7 @@ from api.auth import auth_bp
 from api.tasks import tasks_bp
 from api.users import users_bp
 from api.tags import tags_bp
+from api.teams import teams_bp
 from functools import wraps
 from utils.constants import HTTP_UNAUTHORIZED, HTTP_FORBIDDEN
 
@@ -150,6 +151,8 @@ def create_app(config_class=Config):
     app.register_blueprint(tasks_bp, url_prefix='/api/tasks')
     app.register_blueprint(users_bp, url_prefix='/api/users')
     app.register_blueprint(tags_bp, url_prefix='/api/tags')
+    app.register_blueprint(tags_bp, url_prefix='/api/tags')
+
     
     # 健康检查接口
     @app.route('/api/health', methods=['GET'])
