@@ -1,5 +1,5 @@
 import React from 'react';
-import { ListChecks, User, LogOut, ChevronDown, LayoutDashboard } from 'lucide-react';
+import { ListChecks, User, LogOut, ChevronDown, LayoutDashboard, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 const TaskHeader = ({
@@ -19,6 +19,15 @@ const TaskHeader = ({
         <div className="flex justify-between items-center mb-4 md:mb-8">
             <h1 className="text-xl md:text-2xl font-bold text-gray-800">任务管理</h1>
             <div className="flex items-center space-x-2 md:space-x-4">
+                {/* 团队入口 */}
+                <button
+                    onClick={() => navigate('/teams')}
+                    className="flex items-center space-x-2 p-2 md:px-4 md:py-2 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-100 hover:bg-emerald-100 transition-all shadow-sm"
+                    title="我的团队"
+                >
+                    <Users size={20} />
+                    <span className="hidden md:inline font-bold">我的团队</span>
+                </button>
                 {/* 进入全景地图按钮 */}
                 <button
                     onClick={() => navigate('/panorama')}
