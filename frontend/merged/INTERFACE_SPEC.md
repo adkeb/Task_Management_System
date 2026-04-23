@@ -148,6 +148,22 @@
   - `tag_id`
   - `sort_by`: `created_at | priority | status | deadline`
   - `order`: `asc | desc`
+- Response（分页）:
+
+```json
+{
+  "items": [],
+  "pages": 3,
+  "page": 1,
+  "size": 10,
+  "total": 26
+}
+```
+
+说明：
+- `items` 为当前页数据数组
+- `pages` 为总页数，前端分页控件依赖它
+- `total`、`page`、`size` 可选，但建议返回，便于前端和调试
 
 ### 5.3 获取单个任务
 - Method: `GET`
@@ -236,6 +252,21 @@
   - `sort_by`: `created_at | priority | status | deadline`
   - `order`: `asc | desc`
 - 典型用途: 团队空间任务看板
+- Response（分页）:
+
+```json
+{
+  "items": [],
+  "pages": 2,
+  "page": 1,
+  "size": 9,
+  "total": 14
+}
+```
+
+说明：
+- 团队页前端与个人任务页同构，会直接使用 `items` 渲染列表、使用 `pages` 驱动分页
+- 若后端暂时无法分页，也可以返回完整数组，但长期建议保持上述分页结构一致
 
 ### 7.1.1 获取团队任务标签
 - Method: `GET`
@@ -252,7 +283,7 @@
   - `sort_by`
   - `order`
 - 典型用途: 个人任务页融合展示
-- Response (示例):
+- Response（建议分页返回）:
 
 ```json
 {
@@ -272,9 +303,17 @@
       "created_at": "2026-04-20T09:00:00",
       "updated_at": "2026-04-22T10:00:00"
     }
-  ]
+  ],
+  "pages": 1,
+  "page": 1,
+  "size": 20,
+  "total": 1
 }
 ```
+
+说明：
+- 该接口用于“个人页 + 团队分配任务”混合展示，当前前端会优先读取 `items`，分页能力则依赖 `pages`
+- 如果后端提供的是非分页数组，前端仍可兼容，但将失去标准分页体验
 
 ### 7.3 创建团队任务（Owner/Admin）
 - Method: `POST`
