@@ -50,10 +50,11 @@ export function updateMemberRole(teamId, userId, data) {
 /**
  * 获取团队的任务列表
  * @param {number|string} teamId 
+ * @param {Object} params - 查询参数，例如 { page, size, tag_id, sort_by, order }
  * @returns {Promise}
  */
-export function getTeamTasks(teamId) {
-  return request.get(`/teams/${teamId}/tasks`);
+export function getTeamTasks(teamId, params = {}) {
+  return request.get(`/teams/${teamId}/tasks`, { params });
 }
 
 /**

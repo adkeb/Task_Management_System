@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
+import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle, ChevronDown } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
 import { getTeamDetail, getTeamTasks, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask, deleteTeamTask } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
+import { getTagsApi } from '../api/tags';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
 
@@ -33,6 +34,17 @@ const TeamSpacePage = () => {
     const [teamData, setTeamData] = useState(null);
     const [members, setMembers] = useState([]);
     const [tasks, setTasks] = useState([]);
+    const [taskTags, setTaskTags] = useState([]);
+
+    // 与个人任务页同构的查询参数
+    const [queryConfig, setQueryConfig] = useState({
+        tag_id: null,
+        sort_by: 'created_at',
+        order: 'desc',
+    });
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize] = useState(9);
+    const [totalPages, setTotalPages] = useState(1);
 
     const currentUserRole = members.find(m => m.id === currentUser?.id)?.role?.toLowerCase() || 'member';
 
@@ -55,6 +67,18 @@ const TeamSpacePage = () => {
 
     const canManageTeamTasks = currentUserRole === 'admin' || currentUserRole === 'owner';
 
+    const fetchTeamTasks = async (customPage = currentPage) => {
+        const params = {
+            page: customPage,
+            size: pageSize,
+            ...queryConfig
+        };
+        const tasksRes = await getTeamTasks(teamId, params).catch(() => []);
+        const tasksData = tasksRes?.items || tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
+        setTasks(tasksData);
+        setTotalPages(tasksRes?.pages || 1);
+    };
+
     const refreshTeamData = async () => {
         try {
             const teamDetailRes = await getTeamDetail(teamId);
@@ -74,7 +98,11 @@ const TeamSpacePage = () => {
                 // 并发获取：团队详情、该团队任务列表、当前登录用户的资料(用于本地权限比对校验)
                 const [teamDetailRes, tasksRes, userRes] = await Promise.all([
                     getTeamDetail(teamId),
-                    getTeamTasks(teamId).catch(() => []), // 容错处理任务接口
+                    getTeamTasks(teamId, {
+                        page: currentPage,
+                        size: pageSize,
+                        ...queryConfig
+                    }).catch(() => []), // 容错处理任务接口
                     getUserProfileApi().catch(() => null) // 避免身份兜底造成误判权限
                 ]);
                 
@@ -86,8 +114,9 @@ const TeamSpacePage = () => {
                 setMembers(detail?.members || []);
                 
                 // 处理任务
-                const tasksData = tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
+                const tasksData = tasksRes?.items || tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
                 setTasks(tasksData);
+                setTotalPages(tasksRes?.pages || 1);
                 
             } catch (err) {
                 console.error("加载团队空间失败:", err);
@@ -97,8 +126,22 @@ const TeamSpacePage = () => {
             }
         };
 
+        const loadTags = async () => {
+            try {
+                const tagsRes = await getTagsApi();
+                setTaskTags(tagsRes || []);
+            } catch (err) {
+                setTaskTags([]);
+            }
+        };
+
         fetchTeamSpaceData();
-    }, [teamId]);
+        loadTags();
+    }, [teamId, currentPage, pageSize, queryConfig]);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [queryConfig]);
 
     // Role Management Action Handler
     const handleUpdateRole = async (memberId, newRole) => {
@@ -163,10 +206,7 @@ const TeamSpacePage = () => {
                 await updateTeamTask(teamId, submitData.id, submitData);
             }
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
-            // refresh tasks
-            const tasksRes = await getTeamTasks(teamId).catch(() => []);
-            const tasksData = tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
-            setTasks(tasksData);
+            await fetchTeamTasks();
         } catch (err) {
             alert(err.data?.error || err.response?.data?.message || '保存任务失败，请检查网络');
         }
@@ -187,9 +227,7 @@ const TeamSpacePage = () => {
         try {
             await deleteTeamTask(teamId, taskId);
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
-            const tasksRes = await getTeamTasks(teamId).catch(() => []);
-            const tasksData = tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
-            setTasks(tasksData);
+            await fetchTeamTasks();
         } catch (err) {
             alert(err.response?.data?.message || '删除任务失败，请稍后重试');
         }
@@ -309,6 +347,71 @@ const TeamSpacePage = () => {
                     </button>
                 )}
             </div>
+
+            {/* 与个人任务页同构的过滤与排序 */}
+            <div className="mb-6 space-y-4">
+                <div className="flex items-center space-x-2 overflow-x-auto pb-2">
+                    <button
+                        onClick={() => setQueryConfig({ ...queryConfig, tag_id: null })}
+                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
+                            queryConfig.tag_id === null ? 'bg-emerald-600 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'
+                        }`}
+                    >
+                        全部
+                    </button>
+                    <button
+                        onClick={() => setQueryConfig({ ...queryConfig, tag_id: 0 })}
+                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
+                            queryConfig.tag_id === 0 ? 'bg-gray-800 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'
+                        }`}
+                    >
+                        无标签
+                    </button>
+                    {taskTags.map(tag => (
+                        <button
+                            key={tag.id}
+                            onClick={() => setQueryConfig({ ...queryConfig, tag_id: tag.id })}
+                            className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all border ${
+                                queryConfig.tag_id === tag.id ? 'shadow-md scale-105' : 'opacity-70 hover:opacity-100'
+                            }`}
+                            style={{
+                                backgroundColor: queryConfig.tag_id === tag.id ? tag.color : 'white',
+                                color: queryConfig.tag_id === tag.id ? 'white' : tag.color,
+                                borderColor: tag.color
+                            }}
+                        >
+                            {tag.name}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="flex items-center justify-between bg-gray-50 p-2 rounded-xl border border-gray-100">
+                    <div className="flex items-center space-x-4">
+                        <span className="text-xs font-bold text-gray-400 uppercase ml-2">排序方式</span>
+                        <select
+                            value={queryConfig.sort_by}
+                            onChange={(e) => setQueryConfig({ ...queryConfig, sort_by: e.target.value })}
+                            className="text-sm font-medium text-gray-700 outline-none bg-transparent cursor-pointer"
+                        >
+                            <option value="created_at">创建时间</option>
+                            <option value="priority">优先级</option>
+                            <option value="status">任务状态</option>
+                            <option value="deadline">截止日期</option>
+                        </select>
+                    </div>
+
+                    <button
+                        onClick={() => setQueryConfig({
+                            ...queryConfig,
+                            order: queryConfig.order === 'desc' ? 'asc' : 'desc'
+                        })}
+                        className="flex items-center space-x-1 px-3 py-1 hover:bg-white rounded-lg transition-colors text-emerald-600 font-bold text-xs"
+                    >
+                        <span>{queryConfig.order === 'desc' ? '降序' : '升序'}</span>
+                        <ChevronDown size={14} className={`transition-transform ${queryConfig.order === 'asc' ? 'rotate-180' : ''}`} />
+                    </button>
+                </div>
+            </div>
             
             {tasks.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -348,6 +451,24 @@ const TeamSpacePage = () => {
                     <p className="text-gray-500 font-medium">该团队暂时没有协作任务</p>
                 </div>
             )}
+
+            <div className="mt-6 flex items-center justify-end space-x-4">
+                <button
+                    disabled={currentPage === 1 || isLoading}
+                    onClick={() => setCurrentPage(prev => prev - 1)}
+                    className="p-2 border rounded-lg hover:bg-gray-50 disabled:opacity-30"
+                >
+                    上一页
+                </button>
+                <span className="text-sm font-bold text-gray-700">{currentPage} / {totalPages}</span>
+                <button
+                    disabled={currentPage === totalPages || isLoading}
+                    onClick={() => setCurrentPage(prev => prev + 1)}
+                    className="p-2 border rounded-lg hover:bg-gray-50 disabled:opacity-30"
+                >
+                    下一页
+                </button>
+            </div>
         </div>
     );
 
