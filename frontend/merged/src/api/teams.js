@@ -58,6 +58,15 @@ export function getTeamTasks(teamId, params = {}) {
 }
 
 /**
+ * 获取团队任务可用标签
+ * @param {number|string} teamId
+ * @returns {Promise}
+ */
+export function getTeamTaskTags(teamId) {
+  return request.get(`/teams/${teamId}/tags`);
+}
+
+/**
  * 获取分配给当前用户的团队任务
  * @param {Object} params - 查询参数，例如 { sort_by, order }
  * @returns {Promise}
@@ -88,8 +97,8 @@ export function createTeamTask(teamId, taskData) {
  * @param {Object} taskData 
  * @returns {Promise}
  */
-export function updateTeamTask(teamId, taskId, taskData) {
-  return request.put(`/teams/${teamId}/tasks/${taskId}`, taskData);
+export function updateTeamTask(teamId, taskId, taskData, params = {}) {
+  return request.put(`/teams/${teamId}/tasks/${taskId}`, taskData, { params });
 }
 
 /**

@@ -2,9 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle, ChevronDown } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getTeamDetail, getTeamTasks, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask, deleteTeamTask } from '../api/teams';
+import { getTeamDetail, getTeamTasks, getTeamTaskTags, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask, deleteTeamTask } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
-import { getTagsApi } from '../api/tags';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
 
@@ -128,7 +127,7 @@ const TeamSpacePage = () => {
 
         const loadTags = async () => {
             try {
-                const tagsRes = await getTagsApi();
+                const tagsRes = await getTeamTaskTags(teamId);
                 setTaskTags(tagsRes || []);
             } catch (err) {
                 setTaskTags([]);
@@ -190,6 +189,18 @@ const TeamSpacePage = () => {
             return;
         }
 
+        // Task-level Guard: Member 仅可更新分配给自己的任务状态
+        if (isEditMode && currentUserRole === 'member') {
+            if (!currentUser?.id) {
+                alert('无法确认当前身份，请刷新页面后重试');
+                return;
+            }
+            if (String(taskToSubmit.assignee_id) !== String(currentUser.id)) {
+                alert('无权限：Member 仅可更新分配给自己的任务状态');
+                return;
+            }
+        }
+
         if (isCreateMode && !taskToSubmit.title?.trim()) return;
 
         const submitData = (isEditMode && !canManageTeamTasks)
@@ -203,7 +214,12 @@ const TeamSpacePage = () => {
             if (taskModalConfig.mode === 'create') {
                 await createTeamTask(teamId, submitData);
             } else if (taskModalConfig.mode === 'edit') {
-                await updateTeamTask(teamId, submitData.id, submitData);
+                await updateTeamTask(
+                    teamId,
+                    submitData.id,
+                    submitData,
+                    currentUserRole === 'member' ? { member_scope: 'self_assigned' } : {}
+                );
             }
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
             await fetchTeamTasks();
@@ -420,9 +436,12 @@ const TeamSpacePage = () => {
                             key={task.id} 
                             task={task} 
                             onCardClick={() => {
+                                const canMemberEditThisTask =
+                                    currentUserRole === 'member' &&
+                                    String(task.assignee_id) === String(currentUser?.id);
                                 setTaskModalConfig({
                                     isOpen: true,
-                                    mode: 'edit',
+                                    mode: (canManageTeamTasks || canMemberEditThisTask) ? 'edit' : 'view',
                                     taskData: { ...task }
                                 });
                             }} 
