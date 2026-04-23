@@ -2,12 +2,13 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from services.task_service import TaskService
+from services.tag_service import TagService
 from utils.exceptions import NotFoundError
 from utils.constants import (
     HTTP_OK, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_CREATED, DEFAULT_TAG_COLOR, HTTP_FORBIDDEN
 )
 
-teams_bp = Blueprint('teams', __name__)
+teams_tasks_bp = Blueprint('teams', __name__)
 
 @teams_bp.route('/<int:team_id>/tasks', methods=['POST'])
 @jwt_required()
@@ -92,3 +93,15 @@ def get_assigned_tasks():
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
+
+
+
+@teams_tasks_bp.route('/<int:team_id>/tags', methods=['GET'])
+@jwt_required()
+def get_team_tags(team_id):
+    user_id = int(get_jwt_identity())
+    try:
+        tags = TagService.get_team_tags(team_id, user_id)
+        return jsonify([t.to_dict() for t in tags]), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN

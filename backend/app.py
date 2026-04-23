@@ -9,7 +9,7 @@ from api.auth import auth_bp
 from api.tasks import tasks_bp
 from api.users import users_bp
 from api.tags import tags_bp
-from api.teams_tasks import teams_bp  
+from api.teams_tasks import teams_tasks_bp  
 from utils.constants import HTTP_OK, HTTP_NOT_FOUND, HTTP_METHOD_NOT_ALLOWED, HTTP_SERVER_ERROR
 
 def create_app(config_class=Config):
@@ -27,7 +27,7 @@ def create_app(config_class=Config):
     app.register_blueprint(tasks_bp, url_prefix='/api/tasks')
     app.register_blueprint(users_bp, url_prefix='/api/users')
     app.register_blueprint(tags_bp, url_prefix='/api/tags')
-    app.register_blueprint(teams_bp, url_prefix='/api/teams')
+    app.register_blueprint(teams_tasks_bp, url_prefix='/api/teams')
 
     # 3. 注册全局错误处理 (从 app-ori 迁移并保持简洁)
     register_error_handlers(app)

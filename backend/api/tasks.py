@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from sqlalchemy import case, nullslast, func
+from sqlalchemy import case, nullslast, func, or_
 from sqlalchemy.orm import joinedload
 from services.task_service import TaskService
 from utils.exceptions import NotFoundError
@@ -106,26 +106,32 @@ def get_task_stats():
     user_id = get_jwt_identity()
     now = datetime.utcnow()
 
+    # 属于用户的任务过滤条件
+    # 条件1：用户创建的且没有归属团队的任务（个人任务）
+    # 条件2：分配给用户的团队任务
+    my_tasks_filter = or_(
+        (Task.user_id == user_id) & (Task.team_id == None),
+        (Task.assignee_id == user_id)
+    )
     # 状态统计
     status_stats = db.session.query(
         Task.status, func.count(Task.id)
-    ).filter_by(user_id=user_id).group_by(Task.status).all()
+    ).filter(my_tasks_filter).group_by(Task.status).all()
 
     # 优先级统计
     priority_stats = db.session.query(
         Task.priority, func.count(Task.id)
-    ).filter_by(user_id=user_id).group_by(Task.priority).all()
+    ).filter(my_tasks_filter).group_by(Task.priority).all()
 
     # 标签统计
     tag_stats = db.session.query(
         Tag.name, func.count(Task.id)
     ).join(Task, Tag.id == Task.tag_id)\
-     .filter(Task.user_id == user_id)\
-     .group_by(Tag.name).all()
+     .filter(my_tasks_filter).group_by(Tag.name).all()
 
     # 过期任务统计 (未完成且 DDL 已过)
     overdue_count = Task.query.filter(
-        Task.user_id == user_id,
+        my_tasks_filter,
         Task.status != 'done',
         Task.deadline < now
     ).count()
@@ -135,7 +141,7 @@ def get_task_stats():
         "priority": dict(priority_stats),
         "tags": dict(tag_stats),
         "overdue": overdue_count,
-        "total": Task.query.filter_by(user_id=user_id).count()
+        "total": Task.query.filter(my_tasks_filter).count()
     }), HTTP_OK
 
 
