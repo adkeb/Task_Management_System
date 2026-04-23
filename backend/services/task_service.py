@@ -1,8 +1,12 @@
 # services/task_service.py
+import math
+
 from db.models import Task, TeamMember, TeamRole, Tag
 from db import db
 from datetime import datetime
-from utils.constants import DEFAULT_STATUS, DEFAULT_PRIORITY, TITLE_MAX_LENGTH, TASK_DESCRIPTION_MAX_LENGTH, TaskStatus, TaskPriority
+from sqlalchemy import case, nullslast
+from sqlalchemy.orm import joinedload
+from utils.constants import DEFAULT_STATUS, DEFAULT_PRIORITY, DEFAULT_TAG_COLOR, TITLE_MAX_LENGTH, TASK_DESCRIPTION_MAX_LENGTH, DEFAULT_PAGE, DEFAULT_PAGE_SIZE, TaskStatus, TaskPriority
 from utils.exceptions import NotFoundError
 
 
@@ -214,3 +218,115 @@ class TaskService:
         db.session.commit()
         
         return task
+    
+    @staticmethod
+    def get_tasks_filtered(filters):
+        """
+        通用分页查询引擎
+        filters: dict，包含 team_id, assignee_id, user_id(creator) 等过滤条件
+        """
+        # 基础查询与预加载标签
+        query = Task.query.options(joinedload(Task.tag_ref))
+
+        # 归属权
+        if 'team_id' in filters:
+            if filters['team_id'] is None:
+                query = query.filter(Task.team_id.is_(None)) # 个人任务
+            else:
+                query = query.filter(Task.team_id == filters['team_id']) # 特定团队任务
+        
+        if 'assignee_id' in filters: 
+            query = query.filter(Task.assignee_id == filters['assignee_id'])
+            
+        if 'creator_id' in filters:
+            query = query.filter(Task.user_id == filters['creator_id'])
+
+
+        # 全景图: 只返回坐标计算需要的核心字段，减少网络传输负担
+        view = filters['view']
+        if view == 'compact':
+            return [{
+                "id": t.id,
+                "p": t.priority, # 缩写键名进一步减小 JSON 体积
+                "s": t.status,
+                "d": t.deadline.isoformat() if t.deadline else None,
+                "c": t.tag_ref.color if t.tag_ref else DEFAULT_TAG_COLOR,
+            } for t in query.all()]
+    
+        # 标签筛选
+        tag_id = filters['tag_id']
+        if tag_id:
+            if tag_id == 0: # 约定 0 为无标签
+                query = query.filter(Task.tag_id == None)
+            else:
+                query = query.filter_by(tag_id=tag_id)
+
+
+        # 应用排序 
+        sort_by = filters['sort_by']
+        order = filters['order']
+        
+        # 处理特殊排序逻辑：优先级与状态映射
+        if sort_by == 'priority':
+            sort_field = case({ 'high': 3, 'medium': 2, 'low': 1 }, value=Task.priority)
+        elif sort_by == 'status':
+            sort_field = case({ 'in_progress': 3, 'pending': 2, 'done': 1 }, value=Task.status)
+        elif sort_by == 'deadline': 
+            sort_field = Task.deadline
+        else:
+            sort_field = Task.created_at
+
+        if order == 'asc':
+            query = query.order_by(nullslast(sort_field.asc()))
+        else:
+            query = query.order_by(nullslast(sort_field.desc()))
+
+        page_attr = filters['page']
+        size_attr = filters['per_page']
+        if page_attr is None and size_attr is None: # 兼容旧版未分页逻辑
+            tasks = query.order_by(Task.created_at.desc()).all()
+            return [task.to_dict() for task in tasks]
+        
+        page = page_attr if page_attr is not None else DEFAULT_PAGE
+        size = size_attr if size_attr is not None else DEFAULT_PAGE_SIZE
+
+        total = query.count()
+        tasks = query.offset((page - 1) * size).limit(size).all()
+        pages = math.ceil(total / size)
+
+        
+        return {
+            "items": [task.to_dict() for task in tasks],
+            "total": total,
+            "page": page,
+            "size": size,
+            "pages": pages
+        }
+    
+
+    @staticmethod
+    def get_tasks(user_id, args, is_personal, id_filters):
+        team_id = id_filters.get('team_id')
+        if not is_personal:
+            membership = TaskService._get_user_role_in_team(user_id, team_id)
+            if not membership:
+                raise PermissionError("用户不在该团队中")
+
+        tag_id = args.get('tag_id')
+        if tag_id:
+            TaskService._validate_tag_scope(tag_id, user_id=user_id, team_id=team_id)
+        
+        filters = {
+                'tag_id': tag_id,
+                'sort_by': args.get('sort_by', 'created_at'),
+                'order': args.get('order', 'desc'),
+                'page': args.get('page', type=int),
+                'per_page': args.get('size', type=int),
+                'view': args.get('view'),
+            }
+        
+        filters.update(id_filters)
+
+        result = TaskService.get_tasks_filtered(filters)
+        return result
+

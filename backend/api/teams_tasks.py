@@ -56,3 +56,39 @@ def delete_team_task(team_id, task_id):
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    
+
+@teams_bp.route('/<int:team_id>/tasks', methods=['GET'])
+@jwt_required()
+def get_team_tasks(team_id):
+    user_id = int(get_jwt_identity())
+    
+    id_filters = {
+        'team_id': team_id
+    }
+
+    try:
+        result = TaskService.get_tasks_filtered(user_id, request.args, False, id_filters)
+        return jsonify(result), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except ValueError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+
+@teams_bp.route('/tasks/assigned', methods=['GET'])
+@jwt_required()
+def get_assigned_tasks():
+    user_id = int(get_jwt_identity())
+    
+    id_filters = {
+        'assignee_id': user_id # 跨团队查询不需要设置 team_id
+    }
+    
+    try:
+        result = TaskService.get_tasks_filtered(user_id, request.args, True, id_filters)
+        return jsonify(result), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except ValueError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+
