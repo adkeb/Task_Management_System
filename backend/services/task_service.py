@@ -175,20 +175,19 @@ class TaskService:
         if not task:
             raise NotFoundError("任务不存在或无权访问")
 
+       # 权限防御逻辑：过滤允许修改的字段
+        allowed_keys = ['title', 'description', 'status', 'priority', 'deadline', 'tag_id', 'assignee_id']
         # 确定权限范围
         role = None
         if task.team_id:
             role = TaskService._get_user_role_in_team(user_id, task.team_id)
-
-       # 权限防御逻辑：过滤允许修改的字段
-        allowed_keys = ['title', 'description', 'status', 'priority', 'deadline', 'tag_id']
-        
         # 针对团队任务中的 MEMBER 限制
         if task.team_id and role == TeamRole.MEMBER:
             # 只有分配给自己且仅限修改状态
             if task.assignee_id != user_id:
                 raise PermissionError("只能操作分配给自己的任务")
-            allowed_keys = ['status'] # 强行收窄允许修改的字段
+            if allowed_keys != ['status']:
+                raise PermissionError("团队成员只能修改任务状态")
 
         # 剔除不允许修改的字段
         update_data = {k: v for k, v in data.items() if k in allowed_keys}
@@ -228,7 +227,7 @@ class TaskService:
         return task
     
     @staticmethod
-    def get_tasks_filtered(filters):
+    def _get_tasks_filtered(filters):
         """
         通用分页查询引擎
         filters: dict，包含 team_id, assignee_id, user_id(creator) 等过滤条件
@@ -335,6 +334,6 @@ class TaskService:
         
         filters.update(id_filters)
 
-        result = TaskService.get_tasks_filtered(filters)
+        result = TaskService._get_tasks_filtered(filters)
         return result
 
