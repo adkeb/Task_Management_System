@@ -7,8 +7,9 @@ from api.auth import auth_bp
 from backend.api.tasks import tasks_bp
 from api.users import users_bp
 from api.tags import tags_bp
+from api.teams_tasks import teams_bp
 from functools import wraps
-from utils.constants import HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, HTTP_SERVER_ERROR
+from utils.constants import HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, HTTP_SERVER_ERROR, HTTP_OK, HTTP_NOT_FOUND, HTTP_METHOD_NOT_ALLOWED
 
 
 def create_app(config_class=Config):
@@ -150,6 +151,7 @@ def create_app(config_class=Config):
     app.register_blueprint(tasks_bp, url_prefix='/api/tasks')
     app.register_blueprint(users_bp, url_prefix='/api/users')
     app.register_blueprint(tags_bp, url_prefix='/api/tags')
+    app.register_blueprint(teams_bp, url_prefix='/api/teams')
     
     # 健康检查接口
     @app.route('/api/health', methods=['GET'])
@@ -159,7 +161,7 @@ def create_app(config_class=Config):
             'status': 'ok',
             'message': '服务运行正常',
             'user_context': g.current_user_id is not None
-        }), 200
+        }), HTTP_OK
     
     # 当前用户信息接口
     @app.route('/api/current-user', methods=['GET'])
@@ -169,8 +171,8 @@ def create_app(config_class=Config):
         from db.models import User
         user = User.query.get(g.current_user_id)
         if not user:
-            return jsonify({'error': '用户不存在'}), 404
-        return jsonify(user.to_dict()), 200
+            return jsonify({'error': '用户不存在'}), HTTP_NOT_FOUND
+        return jsonify(user.to_dict()), HTTP_OK
     
     # 全局错误处理
     @app.errorhandler(404)
@@ -178,7 +180,7 @@ def create_app(config_class=Config):
         return jsonify({
             'error': '接口不存在',
             'message': '请求的资源未找到'
-        }), 404
+        }), HTTP_NOT_FOUND
     
     @app.errorhandler(500)
     def internal_error(error):
@@ -193,7 +195,7 @@ def create_app(config_class=Config):
         return jsonify({
             'error': '方法不允许',
             'message': '请检查请求方法'
-        }), 405
+        }), HTTP_METHOD_NOT_ALLOWED
     
     # 数据库连接池配置（生产环境）
     @app.before_first_request
