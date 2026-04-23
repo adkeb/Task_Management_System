@@ -229,7 +229,19 @@
 - Method: `GET`
 - Path: `/teams/:team_id/tasks`
 - Auth: 需要
+- Query:
+  - `page`
+  - `size`
+  - `tag_id`
+  - `sort_by`: `created_at | priority | status | deadline`
+  - `order`: `asc | desc`
 - 典型用途: 团队空间任务看板
+
+### 7.1.1 获取团队任务标签
+- Method: `GET`
+- Path: `/teams/:team_id/tags`
+- Auth: 需要
+- 典型用途: 团队任务筛选标签（避免误用个人标签）
 
 ### 7.2 获取分配给我的团队任务
 - Method: `GET`
@@ -274,7 +286,14 @@
 - Method: `PUT`
 - Path: `/teams/:team_id/tasks/:task_id`
 - Auth: 需要
-- Body: 同创建
+- Query (可选):
+  - `member_scope=self_assigned`
+- Body:
+  - Owner/Admin: 可提交完整任务字段（标题、描述、状态、优先级、截止时间、指派人等）
+  - Member: 仅允许提交 `status`，且仅能更新分配给自己的任务
+
+说明：
+- 当 Member 提交更新时，前端会附带 `member_scope=self_assigned`，后端需据此执行任务级权限校验。
 
 ### 7.5 删除团队任务（Owner/Admin）
 - Method: `DELETE`
@@ -287,7 +306,8 @@
 
 ### 8.1 团队空间 TeamSpacePage
 - Owner/Admin: 可创建、编辑、删除团队任务
-- Member: 当前为只读查看（无编辑与删除入口）
+- Member: 仅可更新“分配给自己”的任务状态
+- Member 对非自己被指派的团队任务为只读查看
 
 ### 8.2 个人任务页 TasksPage
 - 个人任务: 可按既有流程管理
