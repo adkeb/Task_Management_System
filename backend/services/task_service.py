@@ -1,0 +1,216 @@
+# services/task_service.py
+from db.models import Task, TeamMember, TeamRole, Tag
+from db import db
+from datetime import datetime
+from utils.constants import DEFAULT_STATUS, DEFAULT_PRIORITY, TITLE_MAX_LENGTH, TASK_DESCRIPTION_MAX_LENGTH, TaskStatus, TaskPriority
+from utils.exceptions import NotFoundError
+
+
+class TaskService:
+    @staticmethod
+    def _get_user_role_in_team(user_id, team_id):
+        """辅助方法：获取用户在团队中的角色"""
+        if not team_id:
+            return None
+        membership = TeamMember.query.filter_by(user_id=user_id, team_id=team_id).first()
+        return membership.role if membership else None
+
+    @staticmethod
+    def _validate_task_data(data):
+        """统一校验任务的基础字段规范"""
+        # 标题长度校验
+        title = data.get('title')
+        if not title:
+            raise ValueError("标题不能为空")
+        if len(title) > TITLE_MAX_LENGTH:
+            raise ValueError(f"标题长度不能超过 {TITLE_MAX_LENGTH} 个字符")
+        
+        # 描述长度校验
+        description = data.get('description', '')
+        if description and len(description) > TASK_DESCRIPTION_MAX_LENGTH:
+            raise ValueError(f"描述长度不能超过 {TASK_DESCRIPTION_MAX_LENGTH} 个字符")
+        
+        # 状态合法性校验 (利用枚举的 values)
+        status = data.get('status', DEFAULT_STATUS)
+        if status and status not in TaskStatus.ALL:
+            raise ValueError("无效的状态值")
+            
+        # 优先级合法性校验
+        priority = data.get('priority', DEFAULT_PRIORITY)
+        if priority and priority not in TaskPriority.ALL:
+            raise ValueError("无效的优先级")
+        
+        return {
+            'title': title,
+            'description': description,
+            'status': status,
+            'priority': priority,
+        }
+        
+    @staticmethod
+    def _validate_tag_scope(tag_id, user_id, team_id):
+        """核心：校验标签是否属于正确的个人或团队"""
+        if not tag_id:
+            return
+        
+        tag = Tag.query.get(tag_id)
+        if not tag:
+            raise ValueError("所选标签不存在")
+        
+        if team_id:
+            # 团队任务：标签必须属于该团队
+            if tag.team_id != team_id:
+                raise PermissionError("该标签不属于当前团队")
+        else:
+            # 个人任务：标签必须属于该用户
+            if tag.user_id != user_id:
+                raise PermissionError("该标签不属于当前用户")
+            
+    @staticmethod
+    def _validate_deadline(data):
+        """校验截止日期的合法性"""
+        deadline = data.get('deadline')
+        if deadline:
+            try:
+                datetime.fromisoformat(deadline.replace('Z', '+00:00'))
+            except ValueError:
+                raise ValueError("截止日期格式错误，应为 ISO 8601 格式")
+        else:
+            deadline = None
+        return deadline
+            
+    @staticmethod
+    def create_task(user_id, data):
+
+        team_id = data.get('team_id')
+        # 团队任务权限校验
+        if team_id:
+            role = TaskService._get_user_role_in_team(user_id, team_id)
+            if not role or role not in [TeamRole.OWNER, TeamRole.ADMIN]:
+                raise PermissionError("只有团队拥有者或管理员可以创建团队任务")
+        
+        validated_data = TaskService._validate_task_data(data)
+
+        tag_id = data.get('tag_id')
+        TaskService._validate_tag_scope(tag_id, user_id, team_id)
+
+        # 转换截止日期格式
+        deadline = TaskService._validate_deadline(data)
+
+        new_task = Task(
+            title=validated_data['title'],
+            description=validated_data['description'],
+            status=validated_data['status'],
+            priority=validated_data['priority'],
+            deadline=deadline,
+            user_id=user_id, # 创建者
+            assignee_id=data.get('assignee_id'), # 执行者
+            team_id=team_id,
+            tag_id=tag_id
+        )
+        db.session.add(new_task)
+        db.session.commit()
+        return new_task
+
+    @staticmethod
+    def delete_task(task_id, user_id, is_personal=False, route_team_id=None):
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=is_personal, route_team_id=route_team_id)
+
+        if not task:
+            raise NotFoundError("任务不存在")
+
+        # 团队任务删除权限
+        if task.team_id:
+            role = TaskService._get_user_role_in_team(user_id, task.team_id)
+            if role not in [TeamRole.OWNER, TeamRole.ADMIN]:
+                raise PermissionError("只有团队拥有者或管理员可以删除任务")
+        else:
+            # 个人任务只能由创建者删除
+            if task.user_id != user_id:
+                raise PermissionError("无权删除他人的个人任务")
+
+        db.session.delete(task)
+        db.session.commit()
+
+    @staticmethod
+    def get_task_by_id(task_id, user_id, is_personal=False, route_team_id=None):
+        """获取任务并校验用户是否有权访问（个人任务或所属团队任务）"""
+        task = Task.query.get(task_id)
+        if not task:
+            return NotFoundError("任务不存在")
+        
+        # 路由上下文隔离校验 
+        if is_personal and task.team_id is not None:
+            raise PermissionError("团队任务请在团队空间操作")
+        if route_team_id is not None and task.team_id != route_team_id:
+            raise ValueError("路径参数与任务归属不匹配")
+        
+        # 权限校验：如果是团队任务，用户必须是成员
+        if task.team_id:
+            membership = TaskService._get_user_role_in_team(user_id, task.team_id)
+            if not membership:
+                raise PermissionError("无权访问该团队任务")
+        else:
+            # 个人任务：必须是创建者
+            if task.user_id != user_id:
+                raise PermissionError("无权访问该个人任务")
+        return task
+
+    @staticmethod
+    def update_task(task_id, user_id, data, is_personal=False, route_team_id=None):
+        """检查权限后进行任务更新"""
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=is_personal, route_team_id=route_team_id)
+        if not task:
+            raise NotFoundError("任务不存在或无权访问")
+
+        # 确定权限范围
+        role = None
+        if task.team_id:
+            role = TaskService._get_user_role_in_team(user_id, task.team_id)
+
+       # 权限防御逻辑：过滤允许修改的字段
+        allowed_keys = ['title', 'description', 'status', 'priority', 'deadline', 'tag_id']
+        
+        # 针对团队任务中的 MEMBER 限制
+        if task.team_id and role == TeamRole.MEMBER:
+            # 只有分配给自己且仅限修改状态
+            if task.assignee_id != user_id:
+                raise PermissionError("只能操作分配给自己的任务")
+            allowed_keys = ['status'] # 强行收窄允许修改的字段
+
+        # 剔除不允许修改的字段
+        update_data = {k: v for k, v in data.items() if k in allowed_keys}
+
+        # 数据合并与校验
+        # 将原有数据与新传入的数据合并，送入 _validate_task_data 进行整体合法性校验
+        merged_data = {
+            'title': update_data.get('title', task.title),
+            'description': update_data.get('description', task.description),
+            'status': update_data.get('status', task.status),
+            'priority': update_data.get('priority', task.priority),
+        }
+        
+        TaskService._validate_task_data(merged_data)
+
+        # 单独校验标签归属权 
+        if 'tag_id' in update_data:
+            TaskService._validate_tag_scope(update_data['tag_id'], user_id, task.team_id)
+
+        # 执行更新
+        if 'title' in update_data:
+            task.title = update_data['title']
+        if 'description' in update_data:
+            task.description = update_data['description']
+        if 'status' in update_data:
+            task.status = update_data['status']
+        if 'priority' in update_data:
+            task.priority = update_data['priority']
+        if 'tag_id' in update_data:
+            task.tag_id = update_data['tag_id']
+        if 'deadline' in update_data:
+            task.deadline = TaskService._validate_deadline(update_data) # 获取处理好的 datetime 对象或 None
+
+        task.updated_at = datetime.utcnow()
+        db.session.commit()
+        
+        return task
