@@ -27,7 +27,6 @@ export const StatusTag = ({ status }) => {
 
     return (
         <div className="flex items-center space-x-1.5 py-1">
-            {/* 使用 ring 属性制造一种“光晕感”，比纯色点更有层次 */}
             <span className={`w-1.5 h-1.5 rounded-full ${current.bg} ring-2 ring-offset-1 ${current.ring} opacity-80`}></span>
             <span className="text-gray-500 font-bold text-xs">{current.text}</span>
         </div>
