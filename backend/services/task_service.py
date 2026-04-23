@@ -87,11 +87,19 @@ class TaskService:
     def create_task(user_id, data):
 
         team_id = data.get('team_id')
+        assignee_id = data.get('assignee_id')
         # 团队任务权限校验
         if team_id:
             role = TaskService._get_user_role_in_team(user_id, team_id)
             if not role or role not in [TeamRole.OWNER, TeamRole.ADMIN]:
                 raise PermissionError("只有团队拥有者或管理员可以创建团队任务")
+            if assignee_id:
+                membership = TeamMember.query.filter_by(user_id=assignee_id, team_id=team_id).first()
+                if not membership:
+                    raise ValueError("执行者不在该团队中")
+        else:
+            if assignee_id:
+                raise ValueError("个人任务不能指定执行者")
         
         validated_data = TaskService._validate_task_data(data)
 
@@ -108,7 +116,7 @@ class TaskService:
             priority=validated_data['priority'],
             deadline=deadline,
             user_id=user_id, # 创建者
-            assignee_id=data.get('assignee_id'), # 执行者
+            assignee_id=assignee_id, # 执行者
             team_id=team_id,
             tag_id=tag_id
         )
