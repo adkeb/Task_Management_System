@@ -4,7 +4,7 @@ from enum import Enum
 from werkzeug.security import generate_password_hash, check_password_hash
 from .database import db
 from .test_data import INITIAL_TAGS
-from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR
+from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR, DEFAULT_STATUS, DEFAULT_PRIORITY
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -50,7 +50,7 @@ class Team(db.Model):
     # 建立与成员的关联
     members = db.relationship('TeamMember', backref='team', cascade="all, delete-orphan")
     # 建立与任务的关联
-    tasks = db.relationship('Task', backref='team', lazy=True)
+    tasks = db.relationship('Task', backref='team', lazy=True, cascade="all, delete-orphan")
     tags = db.relationship('Tag', backref='team', lazy=True, cascade="all, delete-orphan") # 团队标签集：由 Owner 维护
 
 class TeamMember(db.Model):
@@ -66,9 +66,9 @@ class Task(db.Model):
     __tablename__ = 'tasks'
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100), nullable=False)
-    description = db.Column(db.Text)
-    status = db.Column(db.String(20), default='pending')
-    priority = db.Column(db.String(10), default='medium')
+    description = db.Column(db.String(500)) # 长度限制
+    status = db.Column(db.String(20), default=DEFAULT_STATUS)
+    priority = db.Column(db.String(10), default=DEFAULT_PRIORITY)
     deadline = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

@@ -4,11 +4,11 @@ from flask_jwt_extended import JWTManager, get_jwt_identity, verify_jwt_in_reque
 from config import Config
 from db import db
 from api.auth import auth_bp
-from api.tasks import tasks_bp
+from backend.api.tasks import tasks_bp
 from api.users import users_bp
 from api.tags import tags_bp
 from functools import wraps
-from utils.constants import HTTP_UNAUTHORIZED, HTTP_FORBIDDEN
+from utils.constants import HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, HTTP_SERVER_ERROR
 
 
 def create_app(config_class=Config):
@@ -186,7 +186,7 @@ def create_app(config_class=Config):
         return jsonify({
             'error': '服务器内部错误',
             'message': '请稍后重试'
-        }), 500
+        }), HTTP_SERVER_ERROR
     
     @app.errorhandler(405)
     def method_not_allowed(error):

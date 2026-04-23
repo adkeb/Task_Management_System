@@ -18,7 +18,7 @@ HTTP_FORBIDDEN = 403
 DEFAULT_TAG_NAME = "无标签"
 DEFAULT_TAG_COLOR = "#94a3b8"
 
-# ]返回默认标签的字典
+# 返回默认标签的字典
 DEFAULT_TAG_OBJECT = {
     "name": DEFAULT_TAG_NAME,
     "color": DEFAULT_TAG_COLOR
@@ -28,3 +28,20 @@ MAX_TAGS = 10
 
 BIO_MAX_LENGTH = 200
 NICKNAME_MAX_LENGTH = 20
+
+DEFAULT_STATUS = "pending"
+DEFAULT_PRIORITY = "medium"
+TITLE_MAX_LENGTH = 100
+TASK_DESCRIPTION_MAX_LENGTH = 500
+
+class TaskStatus:
+    PENDING = 'pending'
+    IN_PROGRESS = 'in_progress'
+    DONE = 'done'
+    ALL = [PENDING, IN_PROGRESS, DONE]
+
+class TaskPriority:
+    LOW = 'low'
+    MEDIUM = 'medium'
+    HIGH = 'high'
+    ALL = [LOW, MEDIUM, HIGH]
