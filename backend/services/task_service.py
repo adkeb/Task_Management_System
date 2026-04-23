@@ -1,6 +1,5 @@
 # services/task_service.py
 import math
-
 from db.models import Task, TeamMember, TeamRole, Tag
 from db import db
 from datetime import datetime
@@ -8,16 +7,16 @@ from sqlalchemy import case, nullslast
 from sqlalchemy.orm import joinedload
 from utils.constants import DEFAULT_STATUS, DEFAULT_PRIORITY, DEFAULT_TAG_COLOR, TITLE_MAX_LENGTH, TASK_DESCRIPTION_MAX_LENGTH, DEFAULT_PAGE, DEFAULT_PAGE_SIZE, TaskStatus, TaskPriority
 from utils.exceptions import NotFoundError
-
+from services.utils import get_user_role_in_team
 
 class TaskService:
-    @staticmethod
-    def _get_user_role_in_team(user_id, team_id):
-        """辅助方法：获取用户在团队中的角色"""
-        if not team_id:
-            return None
-        membership = TeamMember.query.filter_by(user_id=user_id, team_id=team_id).first()
-        return membership.role if membership else None
+    # @staticmethod
+    # def _get_user_role_in_team(user_id, team_id):
+    #     """辅助方法：获取用户在团队中的角色"""
+    #     if not team_id:
+    #         return None
+    #     membership = TeamMember.query.filter_by(user_id=user_id, team_id=team_id).first()
+    #     return membership.role if membership else None
 
     @staticmethod
     def _validate_task_data(data):
@@ -90,7 +89,7 @@ class TaskService:
         assignee_id = data.get('assignee_id')
         # 团队任务权限校验
         if team_id:
-            role = TaskService._get_user_role_in_team(user_id, team_id)
+            role = get_user_role_in_team(user_id, team_id)
             if not role or role not in [TeamRole.OWNER, TeamRole.ADMIN]:
                 raise PermissionError("只有团队拥有者或管理员可以创建团队任务")
             if assignee_id:
@@ -133,7 +132,7 @@ class TaskService:
 
         # 团队任务删除权限
         if task.team_id:
-            role = TaskService._get_user_role_in_team(user_id, task.team_id)
+            role = get_user_role_in_team(user_id, task.team_id)
             if role not in [TeamRole.OWNER, TeamRole.ADMIN]:
                 raise PermissionError("只有团队拥有者或管理员可以删除任务")
         else:
@@ -159,7 +158,7 @@ class TaskService:
         
         # 权限校验：如果是团队任务，用户必须是成员
         if task.team_id:
-            membership = TaskService._get_user_role_in_team(user_id, task.team_id)
+            membership = get_user_role_in_team(user_id, task.team_id)
             if not membership:
                 raise PermissionError("无权访问该团队任务")
         else:
@@ -180,7 +179,7 @@ class TaskService:
         # 确定权限范围
         role = None
         if task.team_id:
-            role = TaskService._get_user_role_in_team(user_id, task.team_id)
+            role = get_user_role_in_team(user_id, task.team_id)
         # 针对团队任务中的 MEMBER 限制
         if task.team_id and role == TeamRole.MEMBER:
             # 只有分配给自己且仅限修改状态
@@ -315,7 +314,7 @@ class TaskService:
     def get_tasks(user_id, args, is_personal, id_filters):
         team_id = id_filters.get('team_id')
         if not is_personal:
-            membership = TaskService._get_user_role_in_team(user_id, team_id)
+            membership = get_user_role_in_team(user_id, team_id)
             if not membership:
                 raise PermissionError("用户不在该团队中")
 

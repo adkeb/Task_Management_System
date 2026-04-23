@@ -2,40 +2,30 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from db import db
 from db.models import Tag, Task
-from utils.constants import HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, DEFAULT_TAG_COLOR, HTTP_CONFLICT, MAX_TAGS
+from services.tag_service import TagService
+from utils.constants import HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_NOT_FOUND,  HTTP_CONFLICT, HTTP_FORBIDDEN
 
 tags_bp = Blueprint('tags', __name__)
 
 @tags_bp.route('', methods=['GET'])
 @jwt_required()
-def get_tags():
-    user_id = get_jwt_identity()
-    user_tags = Tag.query.filter_by(user_id=user_id).all()
-    return jsonify([tag.to_dict() for tag in user_tags]), HTTP_OK
+def get_personal_tags():
+    user_id = int(get_jwt_identity())
+    tags = TagService.get_personal_tags(user_id)
+    return jsonify([t.to_dict() for t in tags]), HTTP_OK
 
 @tags_bp.route('', methods=['POST'])
 @jwt_required()
-def create_tag():
-    user_id = get_jwt_identity()
-    current_count = Tag.query.filter_by(user_id=user_id).count()
-    if current_count >= MAX_TAGS:
-        return jsonify({'error': f'每个用户最多创建 {MAX_TAGS} 个标签'}), HTTP_BAD_REQUEST
+def create_personal_tag():
+    user_id = int(get_jwt_identity())
+    try:
+        tag = TagService.create_tag(user_id, request.get_json())
+        return jsonify(tag.to_dict()), HTTP_CREATED
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except ValueError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     
-    data = request.get_json()
-    name = data.get('name', '').strip()
-    color = data.get('color', DEFAULT_TAG_COLOR)
-
-    if not name:
-        return jsonify({'error': '标签名称不能为空'}), HTTP_BAD_REQUEST
-
-    # 校验同名
-    if Tag.query.filter_by(user_id=user_id, name=name).first():
-        return jsonify({'error': '该标签名称已存在'}), HTTP_CONFLICT
-
-    new_tag = Tag(name=name, color=color, user_id=user_id)
-    db.session.add(new_tag)
-    db.session.commit()
-    return jsonify(new_tag.to_dict()), HTTP_CREATED
 
 
 @tags_bp.route('/<int:tag_id>', methods=['PUT'])
