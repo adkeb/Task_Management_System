@@ -34,7 +34,7 @@ class User(db.Model):
             'created_at': self.created_at.isoformat()
         }
 
-    tasks = db.relationship('Task', backref='owner', lazy=True, cascade='all, delete-orphan')
+    tasks = db.relationship('Task', foreign_keys='Task.user_id', backref='owner', lazy=True, cascade='all, delete-orphan')
 
 class TeamRole(str, Enum):
     OWNER = "owner"

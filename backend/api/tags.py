@@ -31,7 +31,7 @@ def create_personal_tag():
 @tags_bp.route('/<int:tag_id>', methods=['PUT'])
 @jwt_required()
 def update_tag(tag_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     tag = Tag.query.filter_by(id=tag_id, user_id=user_id).first()
     
     if not tag:
@@ -56,7 +56,7 @@ def update_tag(tag_id):
 @tags_bp.route('/<int:tag_id>', methods=['DELETE'])
 @jwt_required()
 def delete_tag(tag_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     tag = Tag.query.filter_by(id=tag_id, user_id=user_id).first()
     
     if not tag:
