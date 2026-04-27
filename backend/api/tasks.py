@@ -19,7 +19,7 @@ tasks_bp = Blueprint('tasks', __name__)
 @tasks_bp.route('', methods=['POST'])
 @jwt_required()
 def create_task():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     data = request.get_json()
     if data.get('team_id') is not None:
         return jsonify({'error': '此接口仅用于创建个人任务，不能包含 team_id'}), HTTP_FORBIDDEN
@@ -36,7 +36,7 @@ def create_task():
 @tasks_bp.route('/<int:task_id>', methods=['GET'])
 @jwt_required()
 def get_task(task_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     try:
         task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
         if task.team_id is not None:
@@ -50,7 +50,7 @@ def get_task(task_id):
 @tasks_bp.route('/<int:task_id>', methods=['PUT'])
 @jwt_required()
 def update_task(task_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     data = request.get_json()
     
     if data.get('team_id') is not None:
@@ -68,7 +68,7 @@ def update_task(task_id):
 @tasks_bp.route('/<int:task_id>', methods=['DELETE'])
 @jwt_required()
 def delete_task(task_id):
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     
     try:
         TaskService.delete_task(task_id, user_id, is_personal=True)
@@ -85,14 +85,14 @@ def delete_task(task_id):
 @tasks_bp.route('', methods=['GET'])
 @jwt_required()
 def get_tasks():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
 
     id_filters = {
         'creator_id': user_id,
     }
 
     try:
-        result = TaskService.get_tasks_filtered(user_id, request.args, True, id_filters)
+        result = TaskService.get_tasks(user_id, request.args, True, id_filters)
         return jsonify(result), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
@@ -103,7 +103,7 @@ def get_tasks():
 @tasks_bp.route('/stats', methods=['GET'])
 @jwt_required()
 def get_task_stats():
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     now = datetime.utcnow()
 
     # 属于用户的任务过滤条件
