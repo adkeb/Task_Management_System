@@ -1,8 +1,8 @@
-# 任务管理系统 - Lab1
+# 任务管理系统 - Lab1 + Lab2
 
 ## 项目概述
 
-一个前后端分离的任务管理系统，完成 Lab1 要求的最小可运行版本。系统支持用户注册、登录和个人任务管理，实现了完整的认证授权机制和任务 CRUD 功能，并支持团队协作（基于 RBAC 角色权限管理）。
+一个前后端分离的任务管理系统，完成 Lab1 和 Lab2 要求的功能。系统支持用户注册、登录和个人任务管理，实现了完整的认证授权机制和任务 CRUD 功能，并支持团队协作（基于 RBAC 角色权限管理）。Lab2 增量引入了团队创建、成员管理、角色权限控制、Owner 转让等功能。
 
 ## 技术栈
 
@@ -59,7 +59,7 @@ Task_Management_System/
 │   │   │   ├── auth.js        # 认证 API
 │   │   │   ├── tasks.js       # 个人任务 API
 │   │   │   ├── tags.js        # 标签 API
-│   │   │   ├── teams.js       # 团队 API
+│   │   │   ├── teams.js       # 团队 API（含删除/退出/移除成员/转让 Owner）
 │   │   │   ├── users.js       # 用户资料 API
 │   │   │   └── const.js       # 常量定义
 │   │   ├── pages/             # 页面组件
@@ -165,27 +165,31 @@ npm run dev
 
 ### 2.4 团队管理接口 (`/api/teams`)
 
+> 注：`team_code` 为 7 位数字团队编号，创建时自动生成，不重复。
+
 | 方法 | 端点 | 说明 | 认证 | 请求体 |
 |------|------|------|------|--------|
 | POST | `/` | 创建团队 | ✅ | `{name}` |
 | GET | `/` | 获取当前用户所有团队 | ✅ | - |
-| GET | `/<team_id>` | 获取团队详情和成员列表 | ✅ | - |
-| POST | `/<team_id>/members` | 添加团队成员（仅 Owner） | ✅ | `{user_id}` |
-| PUT | `/<team_id>/members/<user_id>/role` | 修改成员角色（仅 Owner） | ✅ | `{role}` |
-| DELETE | `/<team_id>/members/<user_id>` | 移除成员（仅 Owner） | ✅ | - |
-| POST | `/<team_id>/leave` | 退出团队 | ✅ | - |
-| DELETE | `/<team_id>` | 删除团队（仅 Owner） | ✅ | - |
+| GET | `/<team_code>` | 获取团队详情和成员列表 | ✅ | - |
+| POST | `/<team_code>/members` | 添加团队成员（仅 Owner） | ✅ | `{user_id}` |
+| PUT | `/<team_code>/members/<user_id>/role` | 修改成员角色（仅 Owner） | ✅ | `{role}` |
+| PUT | `/<team_code>/transfer` | 转让 Owner 权限（仅 Owner） | ✅ | `{user_id}` |
+| DELETE | `/<team_code>/members/<user_id>` | 移除成员（仅 Owner） | ✅ | - |
+| POST | `/<team_code>/leave` | 退出团队 | ✅ | - |
+| DELETE | `/<team_code>` | 删除团队（仅 Owner） | ✅ | - |
+| GET | `/<team_code>/available-members` | 搜索可邀请用户（仅 Owner） | ✅ | - |
 
-### 2.5 团队任务接口 (`/api/teams/<team_id>/tasks`)
+### 2.5 团队任务接口 (`/api/teams/<team_code>/tasks`)
 
 | 方法 | 端点 | 说明 | 认证 | 请求体 |
 |------|------|------|------|--------|
-| GET | `/<team_id>/tasks` | 获取团队任务列表 | ✅ | - |
-| POST | `/<team_id>/tasks` | 创建团队任务（Owner/Admin） | ✅ | `{title, description, status, priority, deadline, tag_id, assignee_id}` |
-| PUT | `/<team_id>/tasks/<task_id>` | 更新团队任务（Owner/Admin/Member 仅状态） | ✅ | `{...}` |
-| DELETE | `/<team_id>/tasks/<task_id>` | 删除团队任务（Owner/Admin） | ✅ | - |
+| GET | `/<team_code>/tasks` | 获取团队任务列表 | ✅ | - |
+| POST | `/<team_code>/tasks` | 创建团队任务（Owner/Admin） | ✅ | `{title, description, status, priority, deadline, tag_id, assignee_id}` |
+| PUT | `/<team_code>/tasks/<task_id>` | 更新团队任务（Owner/Admin/Member 仅状态） | ✅ | `{...}` |
+| DELETE | `/<team_code>/tasks/<task_id>` | 删除团队任务（Owner/Admin） | ✅ | - |
 | GET | `/tasks/assigned` | 跨团队获取分配给自己的任务 | ✅ | - |
-| GET | `/<team_id>/tags` | 获取团队标签列表 | ✅ | - |
+| GET | `/<team_code>/tags` | 获取团队标签列表 | ✅ | - |
 
 ### 2.6 健康检查接口
 
@@ -203,6 +207,7 @@ npm run dev
 {
     id: int,                    # 主键
     username: str,              # 唯一，20字符限制，必填
+    email: str,                 # 邮箱，120字符限制（可选）
     password_hash: str,         # 哈希存储，128字符限制
     nickname: str,              # 昵称，20字符限制
     avatar_url: str,            # 头像路径（Text 类型），默认 '/default-avatar.jpg'
@@ -216,8 +221,11 @@ npm run dev
 ### Team 模型
 ```
 {
-    id: int,                    # 主键
+    id: int,                    # 内部主键（自增）
+    code: str,                  # 7 位团队编号，唯一标识，对外 API 使用
     name: str,                  # 团队名称，64字符限制
+    description: str,           # 团队描述，255字符限制
+    owner_id: int,              # 创建者，外键关联 users.id
     created_at: datetime,       # 创建时间
     members: list[TeamMember],  # 团队成员（级联删除）
     tasks: list[Task],          # 团队任务（级联删除）
@@ -231,6 +239,7 @@ npm run dev
     user_id: int,               # 复合主键，外键关联 users.id
     team_id: int,               # 复合主键，外键关联 teams.id
     role: str,                  # 角色：owner / admin / member
+    joined_at: datetime,        # 加入时间
     user: User                  # 反向关联用户
 }
 ```
@@ -268,11 +277,13 @@ npm run dev
 
 ### RBAC 角色权限
 
-| 角色 | 创建任务 | 更新任务 | 删除任务 | 管理成员 |
-|------|----------|----------|----------|----------|
-| Owner | ✅ | ✅ | ✅ | ✅ |
-| Admin | ✅ | ✅ | ✅ | ❌ |
-| Member | ❌ | 仅状态 | ❌ | ❌ |
+| 角色 | 创建任务 | 更新任务 | 删除任务 | 管理成员 | 转让 Owner | 添加成员 |
+|------|----------|----------|----------|----------|------------|----------|
+| Owner | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Admin | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Member | ❌ | 仅状态 | ❌ | ❌ | ❌ | ❌ |
+
+> Owner 转让：Owner 可将所有权转让给团队成员，转让后自身降级为 Admin，被转让方成为新的 Owner。团队中始终只有一个 Owner。
 
 ---
 
@@ -454,3 +465,4 @@ service.interceptors.response.use(
 |------|------|------|
 | 1.0 | 2024-03-31 | Lab1 初始版本，完成基础功能 |
 | 1.1 | 2026-04-27 | 合并 develop + newfuction 分支，新增团队协作功能（RBAC）、团队任务管理、统一查询引擎 |
+| 1.2 | 2026-04-29 | 注册团队蓝图、补充模型字段、团队 ID 改为 7 位编号、新增 Owner 转让、删除团队、退出团队功能 |

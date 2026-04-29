@@ -46,6 +46,7 @@ class TeamRole(str, Enum):
 class Team(db.Model):
     __tablename__ = 'teams'
     id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(7), unique=True, nullable=False)  # 7 位团队编号
     name = db.Column(db.String(64), nullable=False)
     description = db.Column(db.String(255), default='')
     owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
