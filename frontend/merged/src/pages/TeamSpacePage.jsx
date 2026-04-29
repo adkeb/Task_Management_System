@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle, ChevronDown, Trash2 } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getTeamDetail, getTeamTasks, getTeamTaskTags, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask, deleteTeamTask } from '../api/teams';
+import { getTeamDetail, getTeamTasks, getTeamTaskTags, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask, deleteTeamTask, deleteTeam } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
@@ -246,6 +246,17 @@ const TeamSpacePage = () => {
             await fetchTeamTasks();
         } catch (err) {
             alert(err.response?.data?.message || '删除任务失败，请稍后重试');
+        }
+    };
+
+    const handleDeleteTeam = async () => {
+        if (currentUserRole !== 'owner') return;
+        if (!confirm('确定要删除此团队吗？此操作将删除团队中的所有数据和成员，且不可恢复。')) return;
+        try {
+            await deleteTeam(teamId);
+            navigate('/teams');
+        } catch (err) {
+            alert(err.response?.data?.message || '删除团队失败');
         }
     };
 
@@ -537,6 +548,15 @@ const TeamSpacePage = () => {
                                 <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
                                     {teamData?.name || '未知团队'}
                                     <span className="text-xs font-mono bg-gray-200 text-gray-600 px-2 py-1 rounded-md">ID: {teamId}</span>
+                                    {currentUserRole === 'owner' && (
+                                        <button
+                                            onClick={handleDeleteTeam}
+                                            className="ml-2 p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                            title="删除团队"
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    )}
                                 </h1>
                                 <p className="text-gray-500 mt-1">创建于: {teamData?.created_at ? new Date(teamData.created_at).toLocaleDateString() : '未知时间'}</p>
                             </div>

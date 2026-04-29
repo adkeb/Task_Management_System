@@ -5,24 +5,49 @@ from db import db
 from datetime import datetime
 from sqlalchemy import case, nullslast
 from sqlalchemy.orm import joinedload
-from utils.constants import DEFAULT_STATUS, DEFAULT_PRIORITY, DEFAULT_TAG_COLOR, TITLE_MAX_LENGTH, TASK_DESCRIPTION_MAX_LENGTH, DEFAULT_PAGE, DEFAULT_PAGE_SIZE, TaskStatus, TaskPriority
+from utils.constants import (
+    DEFAULT_STATUS,
+    DEFAULT_PRIORITY,
+    DEFAULT_TAG_COLOR,
+    TITLE_MAX_LENGTH,
+    TASK_DESCRIPTION_MAX_LENGTH,
+    DEFAULT_PAGE,
+    DEFAULT_PAGE_SIZE,
+    TaskStatus,
+    TaskPriority,
+)
 from utils.exceptions import NotFoundError
 from services.utils import get_user_role_in_team
 
 class TaskService:
+    # 冗余代码：角色查询已抽取到 services/utils.py，保留旧实现说明来源。
     # @staticmethod
     # def _get_user_role_in_team(user_id, team_id):
-    #     """辅助方法：获取用户在团队中的角色"""
     #     if not team_id:
     #         return None
     #     membership = TeamMember.query.filter_by(user_id=user_id, team_id=team_id).first()
     #     return membership.role if membership else None
 
     @staticmethod
+    def _normalize_optional_int(value, field_name):
+        """将前端传入的可选 ID 归一化为 int 或 None。"""
+        if value in (None, ''):
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{field_name} 必须是整数")
+
+    @staticmethod
     def _validate_task_data(data):
         """统一校验任务的基础字段规范"""
+        if data is None:
+            raise ValueError("任务数据不能为空")
+
         # 标题长度校验
         title = data.get('title')
+        if isinstance(title, str):
+            title = title.strip()
         if not title:
             raise ValueError("标题不能为空")
         if len(title) > TITLE_MAX_LENGTH:
@@ -30,6 +55,8 @@ class TaskService:
         
         # 描述长度校验
         description = data.get('description', '')
+        if description is None:
+            description = ''
         if description and len(description) > TASK_DESCRIPTION_MAX_LENGTH:
             raise ValueError(f"描述长度不能超过 {TASK_DESCRIPTION_MAX_LENGTH} 个字符")
         
@@ -53,10 +80,11 @@ class TaskService:
     @staticmethod
     def _validate_tag_scope(tag_id, user_id, team_id):
         """核心：校验标签是否属于正确的个人或团队"""
-        if not tag_id:
+        tag_id = TaskService._normalize_optional_int(tag_id, 'tag_id')
+        if tag_id is None:
             return
         
-        tag = Tag.query.get(tag_id)
+        tag = db.session.get(Tag, tag_id)
         if not tag:
             raise ValueError("所选标签不存在")
         
@@ -75,34 +103,44 @@ class TaskService:
         deadline = data.get('deadline')
         if deadline:
             try:
-                datetime.fromisoformat(deadline.replace('Z', '+00:00'))
-            except ValueError:
+                return datetime.fromisoformat(str(deadline).replace('Z', '+00:00'))
+            except (TypeError, ValueError):
                 raise ValueError("截止日期格式错误，应为 ISO 8601 格式")
-        else:
-            deadline = None
-        return deadline
+        return None
+
+    @staticmethod
+    def _validate_assignee_in_team(assignee_id, team_id):
+        """校验团队任务执行人必须是该团队成员。"""
+        normalized_assignee_id = TaskService._normalize_optional_int(assignee_id, 'assignee_id')
+        if normalized_assignee_id is None:
+            return None
+
+        membership = TeamMember.query.filter_by(user_id=normalized_assignee_id, team_id=team_id).first()
+        if not membership:
+            raise ValueError("执行者不在该团队中")
+        return normalized_assignee_id
             
     @staticmethod
     def create_task(user_id, data):
+        """创建个人任务或团队任务，并在服务层强制校验角色和字段合法性。"""
+        if data is None:
+            raise ValueError("任务数据不能为空")
 
-        team_id = data.get('team_id')
-        assignee_id = data.get('assignee_id')
+        team_id = TaskService._normalize_optional_int(data.get('team_id'), 'team_id')
+        assignee_id = TaskService._normalize_optional_int(data.get('assignee_id'), 'assignee_id')
         # 团队任务权限校验
         if team_id:
             role = get_user_role_in_team(user_id, team_id)
-            if not role or role not in [TeamRole.OWNER, TeamRole.ADMIN]:
+            if not role or role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
                 raise PermissionError("只有团队拥有者或管理员可以创建团队任务")
-            if assignee_id:
-                membership = TeamMember.query.filter_by(user_id=assignee_id, team_id=team_id).first()
-                if not membership:
-                    raise ValueError("执行者不在该团队中")
+            assignee_id = TaskService._validate_assignee_in_team(assignee_id, team_id)
         else:
             if assignee_id:
                 raise ValueError("个人任务不能指定执行者")
         
         validated_data = TaskService._validate_task_data(data)
 
-        tag_id = data.get('tag_id')
+        tag_id = TaskService._normalize_optional_int(data.get('tag_id'), 'tag_id')
         TaskService._validate_tag_scope(tag_id, user_id, team_id)
 
         # 转换截止日期格式
@@ -125,6 +163,7 @@ class TaskService:
 
     @staticmethod
     def delete_task(task_id, user_id, is_personal=False, route_team_id=None):
+        """删除任务；个人任务仅创建者可删，团队任务仅 Owner/Admin 可删。"""
         task = TaskService.get_task_by_id(task_id, user_id, is_personal=is_personal, route_team_id=route_team_id)
 
         if not task:
@@ -133,7 +172,7 @@ class TaskService:
         # 团队任务删除权限
         if task.team_id:
             role = get_user_role_in_team(user_id, task.team_id)
-            if role not in [TeamRole.OWNER, TeamRole.ADMIN]:
+            if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
                 raise PermissionError("只有团队拥有者或管理员可以删除任务")
         else:
             # 个人任务只能由创建者删除
@@ -146,9 +185,9 @@ class TaskService:
     @staticmethod
     def get_task_by_id(task_id, user_id, is_personal=False, route_team_id=None):
         """获取任务并校验用户是否有权访问（个人任务或所属团队任务）"""
-        task = Task.query.get(task_id)
+        task = db.session.get(Task, task_id)
         if not task:
-            return NotFoundError("任务不存在")
+            raise NotFoundError("任务不存在")
         
         # 路由上下文隔离校验 
         if is_personal and task.team_id is not None:
@@ -170,26 +209,46 @@ class TaskService:
     @staticmethod
     def update_task(task_id, user_id, data, is_personal=False, route_team_id=None):
         """检查权限后进行任务更新"""
+        if data is None:
+            raise ValueError("任务数据不能为空")
+
         task = TaskService.get_task_by_id(task_id, user_id, is_personal=is_personal, route_team_id=route_team_id)
         if not task:
             raise NotFoundError("任务不存在或无权访问")
 
-       # 权限防御逻辑：过滤允许修改的字段
+        # 权限防御逻辑：过滤允许修改的字段
         allowed_keys = ['title', 'description', 'status', 'priority', 'deadline', 'tag_id', 'assignee_id']
         # 确定权限范围
         role = None
         if task.team_id:
             role = get_user_role_in_team(user_id, task.team_id)
         # 针对团队任务中的 MEMBER 限制
-        if task.team_id and role == TeamRole.MEMBER:
+        if task.team_id and role == TeamRole.MEMBER.value:
             # 只有分配给自己且仅限修改状态
             if task.assignee_id != user_id:
                 raise PermissionError("只能操作分配给自己的任务")
-            if allowed_keys != ['status']:
+            requested_mutable_keys = {key for key in data.keys() if key in allowed_keys}
+            if requested_mutable_keys - {'status'}:
                 raise PermissionError("团队成员只能修改任务状态")
+            allowed_keys = ['status']
 
         # 剔除不允许修改的字段
         update_data = {k: v for k, v in data.items() if k in allowed_keys}
+
+        if not task.team_id:
+            assignee_id = TaskService._normalize_optional_int(update_data.get('assignee_id'), 'assignee_id')
+            if assignee_id is not None:
+                raise ValueError("个人任务不能指定执行者")
+            update_data.pop('assignee_id', None)
+
+        if task.team_id and 'assignee_id' in update_data:
+            update_data['assignee_id'] = TaskService._validate_assignee_in_team(
+                update_data['assignee_id'],
+                task.team_id
+            )
+
+        if 'tag_id' in update_data:
+            update_data['tag_id'] = TaskService._normalize_optional_int(update_data['tag_id'], 'tag_id')
 
         # 数据合并与校验
         # 将原有数据与新传入的数据合并，送入 _validate_task_data 进行整体合法性校验
@@ -219,6 +278,8 @@ class TaskService:
             task.tag_id = update_data['tag_id']
         if 'deadline' in update_data:
             task.deadline = TaskService._validate_deadline(update_data) # 获取处理好的 datetime 对象或 None
+        if 'assignee_id' in update_data:
+            task.assignee_id = update_data['assignee_id']
 
         task.updated_at = datetime.utcnow()
         db.session.commit()
@@ -243,6 +304,10 @@ class TaskService:
         
         if 'assignee_id' in filters: 
             query = query.filter(Task.assignee_id == filters['assignee_id'])
+
+        if 'membership_user_id' in filters:
+            query = query.join(TeamMember, TeamMember.team_id == Task.team_id)
+            query = query.filter(TeamMember.user_id == filters['membership_user_id'])
             
         if 'creator_id' in filters:
             query = query.filter(Task.user_id == filters['creator_id'])
@@ -261,7 +326,7 @@ class TaskService:
     
         # 标签筛选
         tag_id = filters['tag_id']
-        if tag_id:
+        if tag_id is not None:
             if tag_id == 0: # 约定 0 为无标签
                 query = query.filter(Task.tag_id == None)
             else:
@@ -298,7 +363,7 @@ class TaskService:
 
         total = query.count()
         tasks = query.offset((page - 1) * size).limit(size).all()
-        pages = math.ceil(total / size)
+        pages = max(1, math.ceil(total / size))
 
         
         return {
@@ -312,6 +377,7 @@ class TaskService:
 
     @staticmethod
     def get_tasks(user_id, args, is_personal, id_filters):
+        """按权限范围查询任务，支持团队成员隔离、标签筛选、排序和分页。"""
         team_id = id_filters.get('team_id')
         if not is_personal:
             membership = get_user_role_in_team(user_id, team_id)
@@ -319,20 +385,35 @@ class TaskService:
                 raise PermissionError("用户不在该团队中")
 
         tag_id = args.get('tag_id')
-        if tag_id:
+        if tag_id is not None:
+            tag_id = TaskService._normalize_optional_int(tag_id, 'tag_id')
             TaskService._validate_tag_scope(tag_id, user_id=user_id, team_id=team_id)
+
+        sort_by = args.get('sort_by', 'created_at')
+        if sort_by not in ['created_at', 'priority', 'status', 'deadline']:
+            raise ValueError("无效的排序字段")
+
+        order = args.get('order', 'desc')
+        if order not in ['asc', 'desc']:
+            raise ValueError("无效的排序方向")
+
+        page = args.get('page', type=int)
+        per_page = args.get('size', type=int)
+        if page is not None and page < 1:
+            raise ValueError("页码必须大于等于 1")
+        if per_page is not None and (per_page < 1 or per_page > 200):
+            raise ValueError("每页数量必须在 1 到 200 之间")
         
         filters = {
-                'tag_id': tag_id,
-                'sort_by': args.get('sort_by', 'created_at'),
-                'order': args.get('order', 'desc'),
-                'page': args.get('page', type=int),
-                'per_page': args.get('size', type=int),
-                'view': args.get('view'),
-            }
+            'tag_id': tag_id,
+            'sort_by': sort_by,
+            'order': order,
+            'page': page,
+            'per_page': per_page,
+            'view': args.get('view'),
+        }
         
         filters.update(id_filters)
 
         result = TaskService._get_tasks_filtered(filters)
         return result
-

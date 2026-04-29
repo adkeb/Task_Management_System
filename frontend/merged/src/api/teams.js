@@ -110,3 +110,41 @@ export function updateTeamTask(teamId, taskId, taskData, params = {}) {
 export function deleteTeamTask(teamId, taskId) {
   return request.delete(`/teams/${teamId}/tasks/${taskId}`);
 }
+
+/**
+ * 删除团队 (Owner 权限)
+ * @param {number|string} teamId
+ * @returns {Promise}
+ */
+export function deleteTeam(teamId) {
+  return request.delete(`/teams/${teamId}`);
+}
+
+/**
+ * 退出团队
+ * @param {number|string} teamId
+ * @returns {Promise}
+ */
+export function leaveTeam(teamId) {
+  return request.post(`/teams/${teamId}/leave`);
+}
+
+/**
+ * 移除团队成员 (Owner 权限)
+ * @param {number|string} teamId
+ * @param {number|string} userId
+ * @returns {Promise}
+ */
+export function removeTeamMember(teamId, userId) {
+  return request.delete(`/teams/${teamId}/members/${userId}`);
+}
+
+/**
+ * 转让团队所有权 (Owner 权限)
+ * @param {number|string} teamId
+ * @param {Object} data - 例如 { userId: 123 }
+ * @returns {Promise}
+ */
+export function transferOwnership(teamId, data) {
+  return request.put(`/teams/${teamId}/transfer`, data);
+}

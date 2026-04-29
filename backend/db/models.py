@@ -10,6 +10,7 @@ class User(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(20), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=True)
     password_hash = db.Column(db.String(128), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     nickname = db.Column(db.String(20)) 
@@ -28,13 +29,21 @@ class User(db.Model):
         return {
             'id': self.id,
             'username': self.username,
+            'email': self.email,
             'nickname': self.nickname,
             'avatar_url': self.avatar_url,
             'bio': self.bio,
             'created_at': self.created_at.isoformat()
         }
 
-    tasks = db.relationship('Task', foreign_keys='Task.user_id', backref='owner', lazy=True, cascade='all, delete-orphan')
+    tasks = db.relationship(
+        'Task',
+        foreign_keys='Task.user_id',
+        backref='owner',
+        lazy=True,
+        cascade='all, delete-orphan',
+        overlaps='creator,created_tasks'
+    )
 
 class TeamRole(str, Enum):
     OWNER = "owner"
@@ -44,7 +53,10 @@ class TeamRole(str, Enum):
 class Team(db.Model):
     __tablename__ = 'teams'
     id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(7), unique=True, nullable=False)  # 7 位团队编号
     name = db.Column(db.String(64), nullable=False)
+    description = db.Column(db.String(255), default='')
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     # 建立与成员的关联
@@ -57,7 +69,8 @@ class TeamMember(db.Model):
     __tablename__ = 'team_members'
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), primary_key=True)
     team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), primary_key=True)
-    role = db.Column(db.String(20), default=TeamRole.MEMBER, nullable=False)
+    role = db.Column(db.String(20), default=TeamRole.MEMBER.value, nullable=False)
+    joined_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     # 建立与用户的关联，方便反向查询用户在哪些团队
     user = db.relationship('User', backref=db.backref('team_memberships', cascade="all, delete-orphan"))
@@ -80,7 +93,12 @@ class Task(db.Model):
     assignee_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True) # 执行者
     
     # 反向引用定义
-    creator = db.relationship('User', foreign_keys=[user_id], backref='created_tasks')
+    creator = db.relationship(
+        'User',
+        foreign_keys=[user_id],
+        backref=db.backref('created_tasks', overlaps='owner,tasks'),
+        overlaps='owner,tasks'
+    )
     assignee = db.relationship('User', foreign_keys=[assignee_id], backref='assigned_tasks')
 
     # 删除标签时，任务的tag_id设置为NULL，即无标签
@@ -108,8 +126,12 @@ class Task(db.Model):
             'created_at': self.created_at.isoformat(),
             'updated_at': self.updated_at.isoformat(),
             'user_id': self.user_id,
+            'creator_name': self.creator.username if self.creator else None,
             'assignee_id': self.assignee_id, 
-            'team_id': self.team_id,  
+            'assignee_name': self.assignee.username if self.assignee else None,
+            'team_id': self.team_id,
+            'team_code': self.team.code if self.team else None,
+            'team_name': self.team.name if self.team else None,
         }
     
 class Tag(db.Model):

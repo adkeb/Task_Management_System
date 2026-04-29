@@ -1,18 +1,26 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from sqlalchemy import case, nullslast, func, or_
-from sqlalchemy.orm import joinedload
+from sqlalchemy import func, or_
+# 冗余代码：排序表达式和预加载逻辑已经下沉到 TaskService，此处不再直接使用。
+# from sqlalchemy import case, nullslast
+# from sqlalchemy.orm import joinedload
 from services.task_service import TaskService
 from utils.exceptions import NotFoundError
 from datetime import datetime
 from db import db
 from db.models import Task
 from db.models import Tag
-import math
+# 冗余代码：分页计算已经由 TaskService 负责。
+# import math
 from utils.constants import (
-    DEFAULT_PAGE, DEFAULT_PAGE_SIZE, 
-    HTTP_OK, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_CREATED, DEFAULT_TAG_COLOR, HTTP_FORBIDDEN
+    HTTP_OK,
+    HTTP_BAD_REQUEST,
+    HTTP_NOT_FOUND,
+    HTTP_CREATED,
+    HTTP_FORBIDDEN,
 )
+# 冗余代码：默认分页和默认标签颜色由 TaskService/模型层使用，API 层不再使用。
+# from utils.constants import DEFAULT_PAGE, DEFAULT_PAGE_SIZE, DEFAULT_TAG_COLOR
 
 tasks_bp = Blueprint('tasks', __name__)
 
@@ -20,7 +28,7 @@ tasks_bp = Blueprint('tasks', __name__)
 @jwt_required()
 def create_task():
     user_id = int(get_jwt_identity())
-    data = request.get_json()
+    data = request.get_json() or {}
     if data.get('team_id') is not None:
         return jsonify({'error': '此接口仅用于创建个人任务，不能包含 team_id'}), HTTP_FORBIDDEN
     
@@ -51,7 +59,7 @@ def get_task(task_id):
 @jwt_required()
 def update_task(task_id):
     user_id = int(get_jwt_identity())
-    data = request.get_json()
+    data = request.get_json() or {}
     
     if data.get('team_id') is not None:
         return jsonify({'error': '不可通过此接口将个人任务转移至团队'}), HTTP_BAD_REQUEST
@@ -77,11 +85,6 @@ def delete_task(task_id):
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
-
-
-
-
-
 @tasks_bp.route('', methods=['GET'])
 @jwt_required()
 def get_tasks():
@@ -89,6 +92,7 @@ def get_tasks():
 
     id_filters = {
         'creator_id': user_id,
+        'team_id': None,
     }
 
     try:
@@ -143,5 +147,3 @@ def get_task_stats():
         "overdue": overdue_count,
         "total": Task.query.filter(my_tasks_filter).count()
     }), HTTP_OK
-
-

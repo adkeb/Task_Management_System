@@ -1,5 +1,6 @@
 import os
-import socket
+# 冗余代码：当前配置没有按主机名分支，socket 暂不需要。
+# import socket
 from datetime import timedelta
 
 class Config:

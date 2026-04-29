@@ -1,9 +1,13 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from db import db
-from db.models import Tag, Task
+from db.models import Tag
+# 冗余代码：Tag 接口不再直接查询 Task，任务与标签关系交给数据库外键处理。
+# from db.models import Task
 from services.tag_service import TagService
-from utils.constants import HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_NOT_FOUND,  HTTP_CONFLICT, HTTP_FORBIDDEN
+from utils.constants import HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_FORBIDDEN
+# 冗余代码：当前标签接口没有使用 409 冲突码，重名仍按 400 返回。
+# from utils.constants import HTTP_CONFLICT
 
 tags_bp = Blueprint('tags', __name__)
 
@@ -19,15 +23,12 @@ def get_personal_tags():
 def create_personal_tag():
     user_id = int(get_jwt_identity())
     try:
-        tag = TagService.create_tag(user_id, request.get_json())
+        tag = TagService.create_tag(user_id, request.get_json() or {})
         return jsonify(tag.to_dict()), HTTP_CREATED
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
-    
-
-
 @tags_bp.route('/<int:tag_id>', methods=['PUT'])
 @jwt_required()
 def update_tag(tag_id):
@@ -37,7 +38,7 @@ def update_tag(tag_id):
     if not tag:
         return jsonify({'error': '标签不存在'}), HTTP_NOT_FOUND
 
-    data = request.get_json()
+    data = request.get_json() or {}
     new_name = data.get('name', '').strip()
     new_color = data.get('color')
 
