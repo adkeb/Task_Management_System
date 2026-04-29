@@ -240,6 +240,61 @@ def update_member_role(team_id, user_id):
         return jsonify({'error': 'Failed to update role'}), 500
 
 
+# 5.5. 转让 Owner 权限（仅当前 Owner 可操作）
+@teams_bp.route('/<int:team_id>/transfer', methods=['PUT'])
+@jwt_required()
+def transfer_ownership(team_id):
+    """Owner 将所有权转让给团队成员，自身降级为 Admin"""
+    current_user_id = get_jwt_identity()
+
+    # 检查当前用户是否为 Owner
+    current_member, error = check_team_permission(team_id, current_user_id, required_role='owner')
+    if error:
+        return jsonify({'error': error}), 403
+
+    data = request.get_json()
+    if not data or not data.get('user_id'):
+        return jsonify({'error': 'user_id is required'}), 400
+
+    new_owner_id = data['user_id']
+
+    # 不能转让给自己
+    if new_owner_id == current_user_id:
+        return jsonify({'error': 'Cannot transfer ownership to yourself'}), 400
+
+    # 查找目标成员
+    target_member = TeamMember.query.filter_by(team_id=team_id, user_id=new_owner_id).first()
+    if not target_member:
+        return jsonify({'error': 'User is not a member of this team'}), 404
+
+    # 确保团队中只有一个 Owner（当前 Owner 即自己）
+    existing_owners = TeamMember.query.filter_by(team_id=team_id, role='owner').all()
+    if len(existing_owners) > 1 or (len(existing_owners) == 1 and existing_owners[0].user_id != current_user_id):
+        return jsonify({'error': 'Ownership transfer failed: inconsistent owner state'}), 400
+
+    # 执行转让：原 Owner 降级为 Admin，目标成员升级为 Owner
+    current_member.role = 'admin'
+    target_member.role = 'owner'
+
+    try:
+        db.session.commit()
+        return jsonify({
+            'message': 'Ownership transferred successfully',
+            'previous_owner': {
+                'user_id': current_user_id,
+                'new_role': 'admin'
+            },
+            'new_owner': {
+                'user_id': new_owner_id,
+                'new_role': 'owner'
+            }
+        }), 200
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': 'Failed to transfer ownership'}), 500
+
+
 # 6. 移除团队成员（Owner可以移除成员）
 @teams_bp.route('/<int:team_id>/members/<int:user_id>', methods=['DELETE'])
 @jwt_required()

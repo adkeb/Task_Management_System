@@ -129,6 +129,7 @@ def create_app(config_class=Config):
     app.register_blueprint(tasks_bp, url_prefix='/api/tasks')
     app.register_blueprint(users_bp, url_prefix='/api/users')
     app.register_blueprint(tags_bp, url_prefix='/api/tags')
+    app.register_blueprint(teams_bp)  # teams_bp already has url_prefix='/api/teams'
     app.register_blueprint(teams_tasks_bp, url_prefix='/api/teams')
 
     # 健康检查接口

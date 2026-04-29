@@ -10,6 +10,7 @@ class User(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(20), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=True)
     password_hash = db.Column(db.String(128), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     nickname = db.Column(db.String(20)) 
@@ -28,6 +29,7 @@ class User(db.Model):
         return {
             'id': self.id,
             'username': self.username,
+            'email': self.email,
             'nickname': self.nickname,
             'avatar_url': self.avatar_url,
             'bio': self.bio,
@@ -45,6 +47,8 @@ class Team(db.Model):
     __tablename__ = 'teams'
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(64), nullable=False)
+    description = db.Column(db.String(255), default='')
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     # 建立与成员的关联
@@ -58,6 +62,7 @@ class TeamMember(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), primary_key=True)
     team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), primary_key=True)
     role = db.Column(db.String(20), default=TeamRole.MEMBER, nullable=False)
+    joined_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     # 建立与用户的关联，方便反向查询用户在哪些团队
     user = db.relationship('User', backref=db.backref('team_memberships', cascade="all, delete-orphan"))
