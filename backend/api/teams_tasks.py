@@ -6,8 +6,14 @@ from services.task_service import TaskService
 from services.tag_service import TagService
 from utils.exceptions import NotFoundError
 from utils.constants import (
-    HTTP_OK, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_CREATED, DEFAULT_TAG_COLOR, HTTP_FORBIDDEN
+    HTTP_OK,
+    HTTP_BAD_REQUEST,
+    HTTP_NOT_FOUND,
+    HTTP_CREATED,
+    HTTP_FORBIDDEN,
 )
+# 冗余代码：团队任务 API 不直接设置默认标签颜色，展示默认值由模型层 to_dict 负责。
+# from utils.constants import DEFAULT_TAG_COLOR
 
 teams_tasks_bp = Blueprint('teams_tasks', __name__)
 
@@ -77,8 +83,10 @@ def delete_team_task(team_code, task_id):
         return jsonify({'message': '删除成功'}), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
-    except ValueError as e:
+    except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except ValueError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
 
 @teams_tasks_bp.route('/<team_code>/tasks', methods=['GET'])
@@ -106,7 +114,7 @@ def get_team_tasks(team_code):
 def get_assigned_tasks():
     user_id = int(get_jwt_identity())
 
-    id_filters = {'assignee_id': user_id}
+    id_filters = {'assignee_id': user_id, 'membership_user_id': user_id}
 
     try:
         result = TaskService.get_tasks(user_id, request.args, True, id_filters)

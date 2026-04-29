@@ -1,4 +1,6 @@
 from db.models import TeamMember
+
+
 def get_user_role_in_team(user_id, team_id):
     """辅助方法：获取用户在团队中的角色"""
     if not team_id:

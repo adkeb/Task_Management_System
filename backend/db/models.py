@@ -36,7 +36,14 @@ class User(db.Model):
             'created_at': self.created_at.isoformat()
         }
 
-    tasks = db.relationship('Task', foreign_keys='Task.user_id', backref='owner', lazy=True, cascade='all, delete-orphan')
+    tasks = db.relationship(
+        'Task',
+        foreign_keys='Task.user_id',
+        backref='owner',
+        lazy=True,
+        cascade='all, delete-orphan',
+        overlaps='creator,created_tasks'
+    )
 
 class TeamRole(str, Enum):
     OWNER = "owner"
@@ -62,7 +69,7 @@ class TeamMember(db.Model):
     __tablename__ = 'team_members'
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), primary_key=True)
     team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), primary_key=True)
-    role = db.Column(db.String(20), default=TeamRole.MEMBER, nullable=False)
+    role = db.Column(db.String(20), default=TeamRole.MEMBER.value, nullable=False)
     joined_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     # 建立与用户的关联，方便反向查询用户在哪些团队
@@ -86,7 +93,12 @@ class Task(db.Model):
     assignee_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True) # 执行者
     
     # 反向引用定义
-    creator = db.relationship('User', foreign_keys=[user_id], backref='created_tasks')
+    creator = db.relationship(
+        'User',
+        foreign_keys=[user_id],
+        backref=db.backref('created_tasks', overlaps='owner,tasks'),
+        overlaps='owner,tasks'
+    )
     assignee = db.relationship('User', foreign_keys=[assignee_id], backref='assigned_tasks')
 
     # 删除标签时，任务的tag_id设置为NULL，即无标签
@@ -114,8 +126,12 @@ class Task(db.Model):
             'created_at': self.created_at.isoformat(),
             'updated_at': self.updated_at.isoformat(),
             'user_id': self.user_id,
+            'creator_name': self.creator.username if self.creator else None,
             'assignee_id': self.assignee_id, 
-            'team_id': self.team_id,  
+            'assignee_name': self.assignee.username if self.assignee else None,
+            'team_id': self.team_id,
+            'team_code': self.team.code if self.team else None,
+            'team_name': self.team.name if self.team else None,
         }
     
 class Tag(db.Model):

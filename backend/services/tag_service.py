@@ -1,6 +1,10 @@
-from db.models import Tag, TeamMember, TeamRole
+from db.models import Tag, TeamRole
+# 冗余代码：TagService 只需要角色字符串，不直接使用 TeamMember 模型。
+# from db.models import TeamMember
 from db import db
-from utils.constants import MAX_TAGS, DEFAULT_TAG_COLOR, MAX_TAGS
+from utils.constants import MAX_TAGS, DEFAULT_TAG_COLOR
+# 冗余代码：MAX_TAGS 曾被重复导入一次，保留说明即可。
+# from utils.constants import MAX_TAGS
 from services.utils import get_user_role_in_team
 
 class TagService:

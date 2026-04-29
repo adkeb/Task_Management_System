@@ -4,13 +4,21 @@ from db import db
 from db.models import User
 from utils.validators import validate_username, validate_password
 from utils.login_limiter import limiter
-from utils.constants import (HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_UNAUTHORIZED, HTTP_NOT_FOUND, HTTP_CONFLICT, HTTP_TOO_MANY_REQUESTS)
+from utils.constants import (
+    HTTP_OK,
+    HTTP_CREATED,
+    HTTP_BAD_REQUEST,
+    HTTP_UNAUTHORIZED,
+    HTTP_NOT_FOUND,
+    HTTP_CONFLICT,
+    HTTP_TOO_MANY_REQUESTS,
+)
 
 auth_bp = Blueprint('auth', __name__)
 
 @auth_bp.route('/register', methods=['POST'])
 def register():
-    data = request.get_json()
+    data = request.get_json() or {}
     username = data.get('username')
     password = data.get('password')
 
@@ -37,7 +45,7 @@ def register():
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
-    data = request.get_json()
+    data = request.get_json() or {}
     username = data.get('username')
     password = data.get('password')
 
@@ -80,7 +88,7 @@ def login():
 @jwt_required()
 def me():
     user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user = db.session.get(User, int(user_id))
     if not user:
         return jsonify({'error': '用户不存在'}), HTTP_NOT_FOUND
     return jsonify({'id': user.id, 'username': user.username})

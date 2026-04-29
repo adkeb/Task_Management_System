@@ -42,7 +42,7 @@ def create_app(config_class=Config):
                 if user_id:
                     g.current_user_id = user_id
                     from db.models import User
-                    g.current_user = User.query.get(user_id)
+                    g.current_user = db.session.get(User, int(user_id))
             except Exception:
                 pass
 
@@ -68,7 +68,7 @@ def create_app(config_class=Config):
                 resource_id = kwargs.get(resource_id_param)
                 if not resource_id:
                     return jsonify({'error': '资源ID缺失'}), HTTP_UNAUTHORIZED
-                resource = resource_model.query.get(resource_id)
+                resource = db.session.get(resource_model, resource_id)
                 if not resource:
                     return jsonify({'error': '资源不存在'}), HTTP_NOT_FOUND
                 if hasattr(resource, 'user_id') and resource.user_id != g.current_user_id:
@@ -122,7 +122,7 @@ def create_app(config_class=Config):
     def user_lookup_callback(_jwt_header, jwt_data):
         identity = jwt_data["sub"]
         from db.models import User
-        return User.query.get(identity)
+        return db.session.get(User, int(identity))
 
     # 注册蓝图
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
@@ -146,7 +146,7 @@ def create_app(config_class=Config):
     @login_required
     def current_user():
         from db.models import User
-        user = User.query.get(g.current_user_id)
+        user = db.session.get(User, int(g.current_user_id))
         if not user:
             return jsonify({'error': '用户不存在'}), HTTP_NOT_FOUND
         return jsonify(user.to_dict()), HTTP_OK
@@ -162,7 +162,11 @@ def create_app(config_class=Config):
 
     @app.errorhandler(Exception)
     def handle_unexpected_error(error):
-        return jsonify({'error': '服务器内部错误', 'details': str(error)}), HTTP_SERVER_ERROR
+        app.logger.exception('Unhandled server error: %s', error)
+        return jsonify({
+            'error': '服务器内部错误',
+            'message': '服务器发生异常，请稍后重试'
+        }), HTTP_SERVER_ERROR
 
     # 请求日志
     @app.after_request
