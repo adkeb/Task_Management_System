@@ -51,6 +51,7 @@ const TeamSpacePage = () => {
     // Load state
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [pageNotice, setPageNotice] = useState(null); // { type: 'error'|'success'|'info', text: string }
 
     // Add Member State
     const [isAddingMember, setIsAddingMember] = useState(false);
@@ -139,6 +140,11 @@ const TeamSpacePage = () => {
         loadTags();
     }, [teamId, currentPage, pageSize, queryConfig]);
 
+    // Clear page notice on route change or team switch
+    useEffect(() => {
+        return () => setPageNotice(null);
+    }, [teamId]);
+
     useEffect(() => {
         setCurrentPage(1);
     }, [queryConfig]);
@@ -150,7 +156,7 @@ const TeamSpacePage = () => {
             await updateMemberRole(teamId, memberId, { role: newRole });
             await refreshTeamData();
         } catch (err) {
-            alert(err.response?.data?.message || "修改角色失败");
+            setPageNotice({ type: 'error', text: err.response?.data?.message || "修改角色失败" });
         }
     };
 
@@ -200,24 +206,24 @@ const TeamSpacePage = () => {
 
         // Guard Code: 创建任务仅 Owner/Admin
         if (isCreateMode && !canManageTeamTasks) {
-            alert('无权限：仅 Owner/Admin 可创建团队任务');
+            setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可创建团队任务' });
             return;
         }
 
         // Guard Code: 编辑任务允许 Owner/Admin 全量编辑，Member 仅更新状态
         if (isEditMode && !canManageTeamTasks && currentUserRole !== 'member') {
-            alert('无权限：当前角色不可编辑团队任务');
+            setPageNotice({ type: 'error', text: '无权限：当前角色不可编辑团队任务' });
             return;
         }
 
         // Task-level Guard: Member 仅可更新分配给自己的任务状态
         if (isEditMode && currentUserRole === 'member') {
             if (!currentUser?.id) {
-                alert('无法确认当前身份，请刷新页面后重试');
+                setPageNotice({ type: 'error', text: '无法确认当前身份，请刷新页面后重试' });
                 return;
             }
             if (String(taskToSubmit.assignee_id) !== String(currentUser.id)) {
-                alert('无权限：Member 仅可更新分配给自己的任务状态');
+                setPageNotice({ type: 'error', text: '无权限：Member 仅可更新分配给自己的任务状态' });
                 return;
             }
         }
@@ -245,7 +251,7 @@ const TeamSpacePage = () => {
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
             await fetchTeamTasks();
         } catch (err) {
-            alert(err.data?.error || err.response?.data?.message || '保存任务失败，请检查网络');
+            setPageNotice({ type: 'error', text: err.data?.error || err.response?.data?.message || '保存任务失败，请检查网络' });
         }
     };
 
@@ -254,7 +260,7 @@ const TeamSpacePage = () => {
 
         // Guard Code: 团队任务删除仅允许 Owner/Admin
         if (!canManageTeamTasks) {
-            alert('无权限：仅 Owner/Admin 可删除团队任务');
+            setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可删除团队任务' });
             return;
         }
 
@@ -266,7 +272,7 @@ const TeamSpacePage = () => {
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
             await fetchTeamTasks();
         } catch (err) {
-            alert(err.response?.data?.message || '删除任务失败，请稍后重试');
+            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除任务失败，请稍后重试' });
         }
     };
 
@@ -277,7 +283,7 @@ const TeamSpacePage = () => {
             await deleteTeam(teamId);
             navigate('/teams');
         } catch (err) {
-            alert(err.response?.data?.message || '删除团队失败');
+            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除团队失败' });
         }
     };
 
@@ -371,6 +377,22 @@ const TeamSpacePage = () => {
             </div>
         </div>
     );
+
+    const renderPageNotice = () => {
+        if (!pageNotice) return null;
+        const base = 'rounded-lg p-3 mb-4 text-sm flex justify-between items-start';
+        const styles = pageNotice.type === 'success'
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+            : pageNotice.type === 'info'
+            ? 'bg-blue-50 text-blue-700 border border-blue-100'
+            : 'bg-red-50 text-red-700 border border-red-100';
+        return (
+            <div className={`${base} ${styles}`}>
+                <div className="flex-1">{pageNotice.text}</div>
+                <button onClick={() => setPageNotice(null)} className="ml-4 text-gray-500 hover:text-gray-700">✕</button>
+            </div>
+        );
+    };
 
     const renderTasksTab = () => (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 min-h-[400px]">
@@ -483,7 +505,7 @@ const TeamSpacePage = () => {
                             onSelectChange={() => {}} 
                             onEditClick={() => {
                                 if (!canManageTeamTasks) {
-                                    alert('无权限：仅 Owner/Admin 可编辑团队任务');
+                                    setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可编辑团队任务' });
                                     return;
                                 }
                                 setTaskModalConfig({
@@ -583,6 +605,9 @@ const TeamSpacePage = () => {
                             </div>
                         </div>
                     </div>
+
+                    {/* 页面提示区 */}
+                    {renderPageNotice()}
 
                     {/* Tab 导航部分 */}
                     <div className="flex space-x-2 mb-6 border-b border-gray-200">
