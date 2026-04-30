@@ -57,17 +57,25 @@ const TeamsPage = () => {
 
     const handleCreateTeam = async (e) => {
         e.preventDefault();
-        if (!newTeamName.trim()) return;
+        const trimmedTeamName = newTeamName.trim();
+        if (!trimmedTeamName) return;
+
+        const normalizedTeamName = trimmedTeamName.toLowerCase();
+        const nameAlreadyExists = teams.some(team => (team.name || '').trim().toLowerCase() === normalizedTeamName);
+        if (nameAlreadyExists) {
+            alert('团队名称已存在，请换一个名称');
+            return;
+        }
 
         setIsCreating(true);
         try {
-            await createTeam({ name: newTeamName.trim() });
+            await createTeam({ name: trimmedTeamName });
             setNewTeamName('');
             setIsCreateModalOpen(false);
             await fetchTeams();
         } catch (error) {
             console.error('创建团队失败:', error);
-            alert(error.response?.data?.message || '创建团队失败');
+            alert(error.response?.data?.message || error.response?.data?.error || '创建团队失败');
         } finally {
             setIsCreating(false);
         }
