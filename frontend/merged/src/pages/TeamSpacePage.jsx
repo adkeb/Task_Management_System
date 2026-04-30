@@ -51,10 +51,12 @@ const TeamSpacePage = () => {
     // Load state
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [pageNotice, setPageNotice] = useState(null); // { type: 'error'|'success'|'info', text: string }
 
     // Add Member State
     const [isAddingMember, setIsAddingMember] = useState(false);
     const [newMemberUsername, setNewMemberUsername] = useState('');
+    const [inviteError, setInviteError] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     // Task Modal State
@@ -138,6 +140,11 @@ const TeamSpacePage = () => {
         loadTags();
     }, [teamId, currentPage, pageSize, queryConfig]);
 
+    // Clear page notice on route change or team switch
+    useEffect(() => {
+        return () => setPageNotice(null);
+    }, [teamId]);
+
     useEffect(() => {
         setCurrentPage(1);
     }, [queryConfig]);
@@ -149,22 +156,42 @@ const TeamSpacePage = () => {
             await updateMemberRole(teamId, memberId, { role: newRole });
             await refreshTeamData();
         } catch (err) {
-            alert(err.response?.data?.message || "修改角色失败");
+            setPageNotice({ type: 'error', text: err.response?.data?.message || "修改角色失败" });
         }
     };
 
     const handleAddMember = async (e) => {
         e.preventDefault();
-        if (!newMemberUsername.trim()) return;
-        
+        const username = newMemberUsername.trim();
+        if (!username) return;
+
+        // 本地校验：不能添加自己、不能添加已存在的成员
+        if (currentUser && username === currentUser.username) {
+            setInviteError('你已有此团队身份，无法将自己添加为成员');
+            return;
+        }
+
+        if (members.some(m => String(m.username).toLowerCase() === String(username).toLowerCase())) {
+            setInviteError('该成员已在团队中，无需重复添加');
+            return;
+        }
+
         setIsSubmitting(true);
+        setInviteError('');
         try {
-            await addTeamMember(teamId, { username: newMemberUsername.trim() });
+            await addTeamMember(teamId, { username });
             setNewMemberUsername('');
             setIsAddingMember(false);
             await refreshTeamData();
         } catch (err) {
-            alert(err.response?.data?.message || "添加成员失败");
+            const serverMsg = err?.response?.data?.message || err?.data?.error || err?.message || '';
+            let friendly = '添加成员失败，请稍后重试';
+            if (/不存在|未找到|not found/i.test(serverMsg)) friendly = '未找到该用户，请检查用户名是否正确';
+            else if (/已存在|already exists|already/i.test(serverMsg)) friendly = '该成员已在团队中，无需重复添加';
+            else if (/自己|cannot add yourself|不能添加自己/i.test(serverMsg)) friendly = '不能将自己添加为成员';
+            else if (serverMsg) friendly = serverMsg;
+
+            setInviteError(friendly);
         } finally {
             setIsSubmitting(false);
         }
@@ -179,35 +206,36 @@ const TeamSpacePage = () => {
 
         // Guard Code: 创建任务仅 Owner/Admin
         if (isCreateMode && !canManageTeamTasks) {
-            alert('无权限：仅 Owner/Admin 可创建团队任务');
+            setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可创建团队任务' });
             return;
         }
 
         // Guard Code: 编辑任务允许 Owner/Admin 全量编辑，Member 仅更新状态
         if (isEditMode && !canManageTeamTasks && currentUserRole !== 'member') {
-            alert('无权限：当前角色不可编辑团队任务');
+            setPageNotice({ type: 'error', text: '无权限：当前角色不可编辑团队任务' });
             return;
         }
 
         // Task-level Guard: Member 仅可更新分配给自己的任务状态
         if (isEditMode && currentUserRole === 'member') {
             if (!currentUser?.id) {
-                alert('无法确认当前身份，请刷新页面后重试');
+                setPageNotice({ type: 'error', text: '无法确认当前身份，请刷新页面后重试' });
                 return;
             }
             if (String(taskToSubmit.assignee_id) !== String(currentUser.id)) {
-                alert('无权限：Member 仅可更新分配给自己的任务状态');
+                setPageNotice({ type: 'error', text: '无权限：Member 仅可更新分配给自己的任务状态' });
                 return;
             }
         }
 
         if (isCreateMode && !taskToSubmit.title?.trim()) return;
 
+        const taskId = taskToSubmit.id;
         const submitData = (isEditMode && !canManageTeamTasks)
             ? { status: taskToSubmit.status }
             : {
                 ...taskToSubmit,
-                deadline: taskToSubmit.deadline ? `${taskToSubmit.deadline}:00` : null
+                deadline: taskToSubmit.deadline ? taskToSubmit.deadline.replace(' ', 'T') : null
             };
 
         try {
@@ -216,7 +244,7 @@ const TeamSpacePage = () => {
             } else if (taskModalConfig.mode === 'edit') {
                 await updateTeamTask(
                     teamId,
-                    submitData.id,
+                    taskId,
                     submitData,
                     currentUserRole === 'member' ? { member_scope: 'self_assigned' } : {}
                 );
@@ -224,7 +252,7 @@ const TeamSpacePage = () => {
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
             await fetchTeamTasks();
         } catch (err) {
-            alert(err.data?.error || err.response?.data?.message || '保存任务失败，请检查网络');
+            setPageNotice({ type: 'error', text: err.data?.error || err.response?.data?.message || '保存任务失败，请检查网络' });
         }
     };
 
@@ -233,7 +261,7 @@ const TeamSpacePage = () => {
 
         // Guard Code: 团队任务删除仅允许 Owner/Admin
         if (!canManageTeamTasks) {
-            alert('无权限：仅 Owner/Admin 可删除团队任务');
+            setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可删除团队任务' });
             return;
         }
 
@@ -245,7 +273,7 @@ const TeamSpacePage = () => {
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
             await fetchTeamTasks();
         } catch (err) {
-            alert(err.response?.data?.message || '删除任务失败，请稍后重试');
+            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除任务失败，请稍后重试' });
         }
     };
 
@@ -256,7 +284,7 @@ const TeamSpacePage = () => {
             await deleteTeam(teamId);
             navigate('/teams');
         } catch (err) {
-            alert(err.response?.data?.message || '删除团队失败');
+            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除团队失败' });
         }
     };
 
@@ -350,6 +378,22 @@ const TeamSpacePage = () => {
             </div>
         </div>
     );
+
+    const renderPageNotice = () => {
+        if (!pageNotice) return null;
+        const base = 'rounded-lg p-3 mb-4 text-sm flex justify-between items-start';
+        const styles = pageNotice.type === 'success'
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+            : pageNotice.type === 'info'
+            ? 'bg-blue-50 text-blue-700 border border-blue-100'
+            : 'bg-red-50 text-red-700 border border-red-100';
+        return (
+            <div className={`${base} ${styles}`}>
+                <div className="flex-1">{pageNotice.text}</div>
+                <button onClick={() => setPageNotice(null)} className="ml-4 text-gray-500 hover:text-gray-700">✕</button>
+            </div>
+        );
+    };
 
     const renderTasksTab = () => (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 min-h-[400px]">
@@ -453,7 +497,7 @@ const TeamSpacePage = () => {
                                 setTaskModalConfig({
                                     isOpen: true,
                                     mode: (canManageTeamTasks || canMemberEditThisTask) ? 'edit' : 'view',
-                                    taskData: { ...task }
+                                        taskData: { ...task }
                                 });
                             }} 
                             isManagementMode={false} // 使用常规模式来显示悬浮操作按钮
@@ -462,13 +506,13 @@ const TeamSpacePage = () => {
                             onSelectChange={() => {}} 
                             onEditClick={() => {
                                 if (!canManageTeamTasks) {
-                                    alert('无权限：仅 Owner/Admin 可编辑团队任务');
+                                    setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可编辑团队任务' });
                                     return;
                                 }
                                 setTaskModalConfig({
                                     isOpen: true,
                                     mode: 'edit',
-                                    taskData: { ...task }
+                                        taskData: { ...task }
                                 });
                             }}
                             onDeleteClick={handleTaskDelete}
@@ -563,6 +607,9 @@ const TeamSpacePage = () => {
                         </div>
                     </div>
 
+                    {/* 页面提示区 */}
+                    {renderPageNotice()}
+
                     {/* Tab 导航部分 */}
                     <div className="flex space-x-2 mb-6 border-b border-gray-200">
                         <button
@@ -623,15 +670,19 @@ const TeamSpacePage = () => {
                                     id="username"
                                     type="text" 
                                     value={newMemberUsername}
-                                    onChange={(e) => setNewMemberUsername(e.target.value)}
+                                    onChange={(e) => { setNewMemberUsername(e.target.value); setInviteError(''); }}
                                     placeholder="输入要添加的系统用户名" 
                                     className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all outline-none"
                                     autoFocus
                                     required
                                 />
-                                <p className="text-xs text-gray-400 mt-2">
-                                    通过用户名精确搜索。新拉入的成员默认为 Member 权限，您可以在加入后调整他们的角色。
-                                </p>
+                                {inviteError ? (
+                                    <p className="text-sm text-red-500 mt-2">{inviteError}</p>
+                                ) : (
+                                    <p className="text-xs text-gray-400 mt-2">
+                                        通过用户名精确搜索。新拉入的成员默认为 Member 权限，您可以在加入后调整他们的角色。
+                                    </p>
+                                )}
                             </div>
                             
                             <div className="flex justify-end space-x-3">
@@ -645,7 +696,7 @@ const TeamSpacePage = () => {
                                 </button>
                                 <button 
                                     type="submit"
-                                    disabled={isSubmitting || !newMemberUsername.trim()}
+                                    disabled={isSubmitting || !newMemberUsername.trim() || !!inviteError}
                                     className="px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 rounded-lg font-bold shadow-md transition-all flex items-center"
                                 >
                                     {isSubmitting ? (
@@ -673,6 +724,7 @@ const TeamSpacePage = () => {
                 isTeamTask={true}
                 teamMembers={members}
                 currentUserRole={currentUserRole}
+                currentUserId={currentUser?.id}
             />
         </PageTransition>
     );

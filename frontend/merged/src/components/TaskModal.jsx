@@ -16,7 +16,8 @@ const TaskModal = ({
     allTags = [], // 接收标签列表
     isTeamTask = false, // 标记该控制模态框是否在团队上下文中
     teamMembers = [], // 供指派的团队成员
-    currentUserRole = 'member' // 当前用户的权限（用于判断是否允许分配）
+    currentUserRole = 'member', // 当前用户的权限（用于判断是否允许分配）
+    currentUserId = null // 当前用户的 id（用于判断 member 是否为任务受让人）
 }) => {
     if (!isOpen || !task) return null;
 
@@ -28,7 +29,8 @@ const TaskModal = ({
 
     // 细粒度权限控制
     const canEditAll = !isTeamTask || currentUserRole === 'admin' || currentUserRole === 'owner';
-    const canEditStatusOnly = isTeamTask && currentUserRole === 'member';
+    // Member 只能更新分配给自己的任务状态（加上 assignee 校验）
+    const canEditStatusOnly = isTeamTask && currentUserRole === 'member' && String(task.assignee_id) === String(currentUserId);
 
     // 辅助函数判断某个字段当前是否应该渲染为输入控件
     const renderAsInput = (fieldType) => {

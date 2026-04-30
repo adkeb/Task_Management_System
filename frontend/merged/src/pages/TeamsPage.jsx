@@ -27,6 +27,7 @@ const TeamsPage = () => {
     // 创建团队的弹窗状态
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [newTeamName, setNewTeamName] = useState('');
+    const [createTeamError, setCreateTeamError] = useState('');
     const [isCreating, setIsCreating] = useState(false);
 
     const fetchTeams = async () => {
@@ -57,17 +58,27 @@ const TeamsPage = () => {
 
     const handleCreateTeam = async (e) => {
         e.preventDefault();
-        if (!newTeamName.trim()) return;
+        const trimmedTeamName = newTeamName.trim();
+        if (!trimmedTeamName) return;
+
+        const normalizedTeamName = trimmedTeamName.toLowerCase();
+        const nameAlreadyExists = teams.some(team => (team.name || '').trim().toLowerCase() === normalizedTeamName);
+        if (nameAlreadyExists) {
+            setCreateTeamError('团队名称已存在，请换一个名称');
+            return;
+        }
 
         setIsCreating(true);
+        setCreateTeamError('');
         try {
-            await createTeam({ name: newTeamName.trim() });
+            await createTeam({ name: trimmedTeamName });
             setNewTeamName('');
             setIsCreateModalOpen(false);
             await fetchTeams();
         } catch (error) {
             console.error('创建团队失败:', error);
-            alert(error.response?.data?.message || '创建团队失败');
+            const message = error.response?.data?.message || error.response?.data?.error || '创建团队失败';
+            setCreateTeamError(message);
         } finally {
             setIsCreating(false);
         }
@@ -231,16 +242,23 @@ const TeamsPage = () => {
                                         id="teamName"
                                         type="text" 
                                         value={newTeamName}
-                                        onChange={(e) => setNewTeamName(e.target.value)}
+                                        onChange={(e) => {
+                                            setNewTeamName(e.target.value);
+                                            if (createTeamError) setCreateTeamError('');
+                                        }}
                                         placeholder="例如：前后端协作A组" 
                                         className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all outline-none"
                                         maxLength={64}
                                         autoFocus
                                         required
                                     />
-                                    <p className="text-xs text-gray-400 mt-2">
-                                        创建团队后，你将自动成为该团队的 Owner，并可邀请其他成员加入。
-                                    </p>
+                                    {createTeamError ? (
+                                        <p className="text-sm text-red-500 mt-2">{createTeamError}</p>
+                                    ) : (
+                                        <p className="text-xs text-gray-400 mt-2">
+                                            创建团队后，你将自动成为该团队的 Owner，并可邀请其他成员加入。
+                                        </p>
+                                    )}
                                 </div>
                                 
                                 <div className="flex justify-end space-x-3">
