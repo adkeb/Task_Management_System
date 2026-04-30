@@ -230,6 +230,7 @@ const TeamSpacePage = () => {
 
         if (isCreateMode && !taskToSubmit.title?.trim()) return;
 
+        const taskId = taskToSubmit.id;
         const submitData = (isEditMode && !canManageTeamTasks)
             ? { status: taskToSubmit.status }
             : {
@@ -243,7 +244,7 @@ const TeamSpacePage = () => {
             } else if (taskModalConfig.mode === 'edit') {
                 await updateTeamTask(
                     teamId,
-                    submitData.id,
+                    taskId,
                     submitData,
                     currentUserRole === 'member' ? { member_scope: 'self_assigned' } : {}
                 );
