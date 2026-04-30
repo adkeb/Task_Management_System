@@ -723,6 +723,7 @@ const TeamSpacePage = () => {
                 isTeamTask={true}
                 teamMembers={members}
                 currentUserRole={currentUserRole}
+                currentUserId={currentUser?.id}
             />
         </PageTransition>
     );
