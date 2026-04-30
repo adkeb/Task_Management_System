@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, Edit2, Clock } from 'lucide-react';
 import { PriorityTag, StatusTag, TaskTag } from './TaskTags';
 import { formatFullTime } from '../utils/time';
-import { TAG_CONFIG } from '../constants/index';
+import { TAG_CONFIG, TASK_CONFIG } from '../constants/index';
 
 const TaskModal = ({
     isOpen,
@@ -115,12 +115,12 @@ const TaskModal = ({
                                     value={task.description || ''}
                                     onChange={(e) => setTask({ ...task, description: e.target.value })}
                                     rows="4"
-                                    maxLength={500}
+                                    maxLength={TASK_CONFIG.MAX_DESCRIPTION_LENGTH}
                                     className="w-full px-4 py-2 border border-blue-100 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none resize-none bg-blue-50/20"
                                     placeholder="描述一下这个任务..."
                                 ></textarea>
                                 <span className="absolute bottom-2 right-2 text-[10px] text-gray-400">
-                                    {(task.description || '').length}/500
+                                    {(task.description || '').length}/{TASK_CONFIG.MAX_DESCRIPTION_LENGTH}
                                 </span>
                             </>
                         ) : (

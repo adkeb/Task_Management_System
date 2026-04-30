@@ -1,10 +1,15 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from werkzeug.security import generate_password_hash, check_password_hash
 from db import db
-import json
 from db.models import User
-from utils.constants import HTTP_OK, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, BIO_MAX_LENGTH, NICKNAME_MAX_LENGTH
+from utils.constants import (
+    HTTP_OK,
+    HTTP_BAD_REQUEST,
+    HTTP_NOT_FOUND,
+    HTTP_FORBIDDEN,
+    BIO_MAX_LENGTH,
+    NICKNAME_MAX_LENGTH,
+)
 from utils.validators import validate_password
 
 users_bp = Blueprint('users', __name__)
@@ -13,7 +18,7 @@ users_bp = Blueprint('users', __name__)
 @jwt_required()
 def get_profile():
     user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user = db.session.get(User, int(user_id))
     if not user:
         return jsonify({'error': '用户不存在'}), HTTP_NOT_FOUND
     
@@ -23,12 +28,12 @@ def get_profile():
 @jwt_required()
 def update_profile():
     user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user = db.session.get(User, int(user_id))
     
     if not user:
         return jsonify({'error': '用户不存在'}), HTTP_NOT_FOUND
 
-    data = request.get_json()
+    data = request.get_json() or {}
 
     # 更新昵称 (限制20字)
     if 'nickname' in data:
@@ -59,9 +64,11 @@ def update_profile():
 @jwt_required()
 def change_password():
     user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user = db.session.get(User, int(user_id))
+    if not user:
+        return jsonify({'error': '用户不存在'}), HTTP_NOT_FOUND
     
-    data = request.get_json()
+    data = request.get_json() or {}
     old_password = data.get('old_password')
     new_password = data.get('new_password')
     confirm_password = data.get('confirm_password') # 确认新密码
@@ -87,4 +94,3 @@ def change_password():
     db.session.commit()
 
     return jsonify({'message': '密码修改成功，请牢记新密码'}), HTTP_OK
-

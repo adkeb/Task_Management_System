@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users, LayoutDashboard, ArrowLeft, Plus } from 'lucide-react';
+import { Users, LayoutDashboard, ArrowLeft, Plus, Trash2, LogOut } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getMyTeams, createTeam } from '../api/teams';
+import { getMyTeams, createTeam, deleteTeam, leaveTeam } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
 
 const RoleBadge = ({ role }) => {
@@ -58,18 +58,42 @@ const TeamsPage = () => {
     const handleCreateTeam = async (e) => {
         e.preventDefault();
         if (!newTeamName.trim()) return;
-        
+
         setIsCreating(true);
         try {
             await createTeam({ name: newTeamName.trim() });
             setNewTeamName('');
             setIsCreateModalOpen(false);
-            await fetchTeams(); // 创建成功后刷新列表
+            await fetchTeams();
         } catch (error) {
             console.error('创建团队失败:', error);
             alert(error.response?.data?.message || '创建团队失败');
         } finally {
             setIsCreating(false);
+        }
+    };
+
+    const handleDeleteTeam = async (e, teamId) => {
+        e.stopPropagation();
+        if (!confirm('确定要删除此团队吗？此操作将删除团队中的所有数据和成员，且不可恢复。')) return;
+        try {
+            await deleteTeam(teamId);
+            await fetchTeams();
+        } catch (error) {
+            console.error('删除团队失败:', error);
+            alert(error.response?.data?.message || '删除团队失败');
+        }
+    };
+
+    const handleLeaveTeam = async (e, teamId) => {
+        e.stopPropagation();
+        if (!confirm('确定要退出此团队吗？')) return;
+        try {
+            await leaveTeam(teamId);
+            await fetchTeams();
+        } catch (error) {
+            console.error('退出团队失败:', error);
+            alert(error.response?.data?.message || '退出团队失败');
         }
     };
 
@@ -147,12 +171,29 @@ const TeamsPage = () => {
                                                 <p className="text-xs text-gray-400 font-mono mt-0.5">Team ID: {team.id}</p>
                                             </div>
                                         </div>
-                                        {/* 角色标识 */}
-                                        <div className="flex-shrink-0 ml-2">
+                                        <div className="flex items-center gap-2 flex-shrink-0">
                                             <RoleBadge role={team.role} />
+                                            {team.role?.toLowerCase() === 'owner' && (
+                                                <button
+                                                    onClick={(e) => handleDeleteTeam(e, team.id)}
+                                                    className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                                    title="删除团队"
+                                                >
+                                                    <Trash2 size={16} />
+                                                </button>
+                                            )}
+                                            {team.role?.toLowerCase() !== 'owner' && (
+                                                <button
+                                                    onClick={(e) => handleLeaveTeam(e, team.id)}
+                                                    className="p-1.5 text-gray-400 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                                    title="退出团队"
+                                                >
+                                                    <LogOut size={16} />
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
-                                    
+
                                     <div className="mt-auto pt-4 border-t border-gray-100 flex items-center justify-between text-sm">
                                         <span className="text-gray-500 font-medium group-hover:text-emerald-600 transition-colors">
                                             进入团队空间

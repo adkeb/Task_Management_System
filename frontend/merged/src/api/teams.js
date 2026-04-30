@@ -50,10 +50,20 @@ export function updateMemberRole(teamId, userId, data) {
 /**
  * 获取团队的任务列表
  * @param {number|string} teamId 
+ * @param {Object} params - 查询参数，例如 { page, size, tag_id, sort_by, order }
  * @returns {Promise}
  */
-export function getTeamTasks(teamId) {
-  return request.get(`/teams/${teamId}/tasks`);
+export function getTeamTasks(teamId, params = {}) {
+  return request.get(`/teams/${teamId}/tasks`, { params });
+}
+
+/**
+ * 获取团队任务可用标签
+ * @param {number|string} teamId
+ * @returns {Promise}
+ */
+export function getTeamTaskTags(teamId) {
+  return request.get(`/teams/${teamId}/tags`);
 }
 
 /**
@@ -87,8 +97,8 @@ export function createTeamTask(teamId, taskData) {
  * @param {Object} taskData 
  * @returns {Promise}
  */
-export function updateTeamTask(teamId, taskId, taskData) {
-  return request.put(`/teams/${teamId}/tasks/${taskId}`, taskData);
+export function updateTeamTask(teamId, taskId, taskData, params = {}) {
+  return request.put(`/teams/${teamId}/tasks/${taskId}`, taskData, { params });
 }
 
 /**
@@ -99,4 +109,42 @@ export function updateTeamTask(teamId, taskId, taskData) {
  */
 export function deleteTeamTask(teamId, taskId) {
   return request.delete(`/teams/${teamId}/tasks/${taskId}`);
+}
+
+/**
+ * 删除团队 (Owner 权限)
+ * @param {number|string} teamId
+ * @returns {Promise}
+ */
+export function deleteTeam(teamId) {
+  return request.delete(`/teams/${teamId}`);
+}
+
+/**
+ * 退出团队
+ * @param {number|string} teamId
+ * @returns {Promise}
+ */
+export function leaveTeam(teamId) {
+  return request.post(`/teams/${teamId}/leave`);
+}
+
+/**
+ * 移除团队成员 (Owner 权限)
+ * @param {number|string} teamId
+ * @param {number|string} userId
+ * @returns {Promise}
+ */
+export function removeTeamMember(teamId, userId) {
+  return request.delete(`/teams/${teamId}/members/${userId}`);
+}
+
+/**
+ * 转让团队所有权 (Owner 权限)
+ * @param {number|string} teamId
+ * @param {Object} data - 例如 { userId: 123 }
+ * @returns {Promise}
+ */
+export function transferOwnership(teamId, data) {
+  return request.put(`/teams/${teamId}/transfer`, data);
 }

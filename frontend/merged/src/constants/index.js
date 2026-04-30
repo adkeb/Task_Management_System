@@ -10,3 +10,9 @@ export const USER_CONFIG = {
     MAX_BIO_LENGTH: 200,
 };
 
+export const TASK_CONFIG = {
+    DEFAULT_STATUS: "pending",
+    DEFAULT_PRIORITY: "medium",
+    MAX_DESCRIPTION_LENGTH: 500,
+    MAX_TITLE_LENGTH: 100,
+}
