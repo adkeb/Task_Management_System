@@ -207,7 +207,7 @@ const TeamSpacePage = () => {
             ? { status: taskToSubmit.status }
             : {
                 ...taskToSubmit,
-                deadline: taskToSubmit.deadline ? `${taskToSubmit.deadline}:00` : null
+                deadline: taskToSubmit.deadline ? taskToSubmit.deadline.replace(' ', 'T') : null
             };
 
         try {
@@ -453,7 +453,7 @@ const TeamSpacePage = () => {
                                 setTaskModalConfig({
                                     isOpen: true,
                                     mode: (canManageTeamTasks || canMemberEditThisTask) ? 'edit' : 'view',
-                                    taskData: { ...task }
+                                        taskData: { ...task }
                                 });
                             }} 
                             isManagementMode={false} // 使用常规模式来显示悬浮操作按钮
@@ -468,7 +468,7 @@ const TeamSpacePage = () => {
                                 setTaskModalConfig({
                                     isOpen: true,
                                     mode: 'edit',
-                                    taskData: { ...task }
+                                        taskData: { ...task }
                                 });
                             }}
                             onDeleteClick={handleTaskDelete}
