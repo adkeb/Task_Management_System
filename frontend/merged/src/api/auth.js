@@ -31,6 +31,16 @@ export const registerApi = (data) => {
 };
 
 /**
+ * 用户退出登录
+ */
+export const logoutApi = () => {
+    return request({
+        url: '/auth/logout',
+        method: 'post'
+    });
+};
+
+/**
  * 获取当前登录用户信息
  */
 export const fetchMeApi = () => {
