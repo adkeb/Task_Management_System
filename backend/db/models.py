@@ -3,7 +3,7 @@ from sqlalchemy import event
 from enum import Enum
 from werkzeug.security import generate_password_hash, check_password_hash
 from .database import db
-from .test_data import INITIAL_TAGS
+from .test_data import INITIAL_TAGS, INITIAL_TEAM_TAGS
 from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR, DEFAULT_STATUS, DEFAULT_PRIORITY
 
 class User(db.Model):
@@ -168,5 +168,27 @@ def provide_default_tags(mapper, connection, target):
                 "user_id": target.id
             } 
             for tag in INITIAL_TAGS
+        ]
+    )
+
+
+@event.listens_for(Team, 'after_insert')
+def provide_default_team_tags(mapper, connection, target):
+    """
+    当新的 Team 插入数据库后，自动触发此函数，为团队初始化默认标签
+    """
+    tag_table = Tag.__table__
+    
+    
+    connection.execute(
+        tag_table.insert(),
+        [
+            {
+                "name": tag['name'], 
+                "color": tag['color'], 
+                "team_id": target.id,   # 绑定到刚创建的团队 ID
+                "user_id": None         # 明确表明这是团队标签，而非个人标签
+            } 
+            for tag in INITIAL_TEAM_TAGS
         ]
     )

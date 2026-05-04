@@ -1,14 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle, ChevronDown, Trash2 } from 'lucide-react';
+import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle, ChevronDown, Trash2, Tag, X } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getTeamDetail, getTeamTasks, getTeamTaskTags, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask, deleteTeamTask, deleteTeam } from '../api/teams';
+import {
+    getTeamDetail,
+    getTeamTasks,
+    getTeamTaskTags,
+    addTeamMember,
+    updateMemberRole,
+    createTeamTask,
+    updateTeamTask,
+    deleteTeamTask,
+    deleteTeam,
+    createTeamTagApi,
+    deleteTeamTagApi
+} from '../api/teams';
 import { getUserProfileApi } from '../api/users';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
 
 const RoleBadge = ({ role }) => {
-    switch(role?.toLowerCase()) {
+    switch (role?.toLowerCase()) {
         case 'owner':
             return <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded-md text-xs font-bold border border-purple-200">Owner</span>;
         case 'admin':
@@ -23,9 +35,9 @@ const RoleBadge = ({ role }) => {
 const TeamSpacePage = () => {
     const { teamId } = useParams();
     const navigate = useNavigate();
-    
+
     const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' or 'members'
-    
+
     // User Context
     const [currentUser, setCurrentUser] = useState(null);
 
@@ -47,7 +59,7 @@ const TeamSpacePage = () => {
 
     const currentUserRole = members.find(m => m.id === currentUser?.id)?.role?.toLowerCase() || 'member';
 
-    
+
     // Load state
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -65,6 +77,11 @@ const TeamSpacePage = () => {
         mode: 'view', // 'create', 'view', 'edit'
         taskData: null
     });
+
+    // Team Tags Management State
+    const [isManagingTags, setIsManagingTags] = useState(false);
+    const [newTagData, setNewTagData] = useState({ name: '', color: '#10b981' });
+    const [isCreatingTag, setIsCreatingTag] = useState(false);
 
     const canManageTeamTasks = currentUserRole === 'admin' || currentUserRole === 'owner';
 
@@ -106,19 +123,19 @@ const TeamSpacePage = () => {
                     }).catch(() => []), // 容错处理任务接口
                     getUserProfileApi().catch(() => null) // 避免身份兜底造成误判权限
                 ]);
-                
+
                 setCurrentUser(userRes);
 
                 // 处理团队基本信息和成员
                 const detail = teamDetailRes?.team || teamDetailRes;
                 setTeamData(detail);
                 setMembers(detail?.members || []);
-                
+
                 // 处理任务
                 const tasksData = tasksRes?.items || tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
                 setTasks(tasksData);
                 setTotalPages(tasksRes?.pages || 1);
-                
+
             } catch (err) {
                 console.error("加载团队空间失败:", err);
                 setError(err.response?.data?.message || "无法加载团队数据，请检查网络或确认所在的团队");
@@ -139,6 +156,36 @@ const TeamSpacePage = () => {
         fetchTeamSpaceData();
         loadTags();
     }, [teamId, currentPage, pageSize, queryConfig]);
+
+    const handleCreateTag = async (e) => {
+        e.preventDefault();
+        if (!newTagData.name.trim()) return;
+        setIsCreatingTag(true);
+        try {
+            await createTeamTagApi(teamId, newTagData);
+            setNewTagData({ name: '', color: '#10b981' });
+            // 重新加载标签列表
+            const tagsRes = await getTeamTaskTags(teamId);
+            setTaskTags(tagsRes || []);
+            setPageNotice({ type: 'success', text: '团队标签创建成功' });
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '创建标签失败' });
+        } finally {
+            setIsCreatingTag(false);
+        }
+    };
+
+    const handleDeleteTag = async (tagId) => {
+        if (!window.confirm('确定要删除此团队标签吗？相关任务将变为“无标签”。')) return;
+        try {
+            await deleteTeamTagApi(teamId, tagId);
+            const tagsRes = await getTeamTaskTags(teamId);
+            setTaskTags(tagsRes || []);
+            setPageNotice({ type: 'success', text: '标签已删除' });
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '删除标签失败' });
+        }
+    };
 
     // Clear page notice on route change or team switch
     useEffect(() => {
@@ -297,7 +344,7 @@ const TeamSpacePage = () => {
                 </div>
                 {/* 仅 Owner 可邀请新成员 */}
                 {currentUserRole === 'owner' && (
-                    <button 
+                    <button
                         onClick={() => setIsAddingMember(true)}
                         className="flex items-center px-4 py-2 bg-emerald-50 text-emerald-600 rounded-lg font-bold hover:bg-emerald-100 transition-colors border border-emerald-100"
                     >
@@ -306,7 +353,7 @@ const TeamSpacePage = () => {
                     </button>
                 )}
             </div>
-            
+
             <div className="overflow-hidden border border-gray-100 rounded-xl">
                 <table className="min-w-full divide-y divide-gray-200 text-left">
                     <thead className="bg-gray-50">
@@ -338,7 +385,7 @@ const TeamSpacePage = () => {
                                         member.id !== currentUser?.id ? (
                                             <div className="flex justify-end space-x-2">
                                                 {member.role?.toLowerCase() === 'admin' ? (
-                                                    <button 
+                                                    <button
                                                         onClick={() => handleUpdateRole(member.id, 'Member')}
                                                         className="flex items-center text-orange-500 hover:bg-orange-50 px-2 py-1 rounded-md transition-colors"
                                                         title="降级为普通成员"
@@ -347,7 +394,7 @@ const TeamSpacePage = () => {
                                                         设为成员
                                                     </button>
                                                 ) : (
-                                                    <button 
+                                                    <button
                                                         onClick={() => handleUpdateRole(member.id, 'Admin')}
                                                         className="flex items-center text-blue-600 hover:bg-blue-50 px-2 py-1 rounded-md transition-colors"
                                                         title="提升为管理员"
@@ -385,8 +432,8 @@ const TeamSpacePage = () => {
         const styles = pageNotice.type === 'success'
             ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
             : pageNotice.type === 'info'
-            ? 'bg-blue-50 text-blue-700 border border-blue-100'
-            : 'bg-red-50 text-red-700 border border-red-100';
+                ? 'bg-blue-50 text-blue-700 border border-blue-100'
+                : 'bg-red-50 text-red-700 border border-red-100';
         return (
             <div className={`${base} ${styles}`}>
                 <div className="flex-1">{pageNotice.text}</div>
@@ -417,6 +464,15 @@ const TeamSpacePage = () => {
                         创建任务
                     </button>
                 )}
+                {currentUserRole === 'owner' && (
+                    <button
+                        onClick={() => setIsManagingTags(true)}
+                        className="flex items-center px-4 py-2 bg-white text-emerald-600 border border-emerald-600 rounded-lg font-bold hover:bg-emerald-50 transition-colors shadow-sm ml-2"
+                    >
+                        <Tag size={18} className="mr-1" />
+                        管理标签
+                    </button>
+                )}
             </div>
 
             {/* 与个人任务页同构的过滤与排序 */}
@@ -424,17 +480,15 @@ const TeamSpacePage = () => {
                 <div className="flex items-center space-x-2 overflow-x-auto pb-2">
                     <button
                         onClick={() => setQueryConfig({ ...queryConfig, tag_id: null })}
-                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
-                            queryConfig.tag_id === null ? 'bg-emerald-600 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'
-                        }`}
+                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${queryConfig.tag_id === null ? 'bg-emerald-600 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'
+                            }`}
                     >
                         全部
                     </button>
                     <button
                         onClick={() => setQueryConfig({ ...queryConfig, tag_id: 0 })}
-                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
-                            queryConfig.tag_id === 0 ? 'bg-gray-800 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'
-                        }`}
+                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${queryConfig.tag_id === 0 ? 'bg-gray-800 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'
+                            }`}
                     >
                         无标签
                     </button>
@@ -442,9 +496,8 @@ const TeamSpacePage = () => {
                         <button
                             key={tag.id}
                             onClick={() => setQueryConfig({ ...queryConfig, tag_id: tag.id })}
-                            className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all border ${
-                                queryConfig.tag_id === tag.id ? 'shadow-md scale-105' : 'opacity-70 hover:opacity-100'
-                            }`}
+                            className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all border ${queryConfig.tag_id === tag.id ? 'shadow-md scale-105' : 'opacity-70 hover:opacity-100'
+                                }`}
                             style={{
                                 backgroundColor: queryConfig.tag_id === tag.id ? tag.color : 'white',
                                 color: queryConfig.tag_id === tag.id ? 'white' : tag.color,
@@ -483,13 +536,13 @@ const TeamSpacePage = () => {
                     </button>
                 </div>
             </div>
-            
+
             {tasks.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {tasks.map(task => (
-                        <TaskCard 
-                            key={task.id} 
-                            task={task} 
+                        <TaskCard
+                            key={task.id}
+                            task={task}
                             onCardClick={() => {
                                 const canMemberEditThisTask =
                                     currentUserRole === 'member' &&
@@ -497,13 +550,13 @@ const TeamSpacePage = () => {
                                 setTaskModalConfig({
                                     isOpen: true,
                                     mode: (canManageTeamTasks || canMemberEditThisTask) ? 'edit' : 'view',
-                                        taskData: { ...task }
+                                    taskData: { ...task }
                                 });
-                            }} 
+                            }}
                             isManagementMode={false} // 使用常规模式来显示悬浮操作按钮
                             hideActions={!canManageTeamTasks}
-                            isSelected={false} 
-                            onSelectChange={() => {}} 
+                            isSelected={false}
+                            onSelectChange={() => { }}
                             onEditClick={() => {
                                 if (!canManageTeamTasks) {
                                     setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可编辑团队任务' });
@@ -512,7 +565,7 @@ const TeamSpacePage = () => {
                                 setTaskModalConfig({
                                     isOpen: true,
                                     mode: 'edit',
-                                        taskData: { ...task }
+                                    taskData: { ...task }
                                 });
                             }}
                             onDeleteClick={handleTaskDelete}
@@ -560,7 +613,7 @@ const TeamSpacePage = () => {
                 <Shield size={64} className="text-red-400 mb-4" />
                 <h2 className="text-2xl font-bold text-gray-800 mb-2">访问团队空间失败</h2>
                 <p className="text-gray-500 mb-6">{error}</p>
-                <button 
+                <button
                     onClick={() => navigate('/teams')}
                     className="px-6 py-2 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700"
                 >
@@ -583,7 +636,7 @@ const TeamSpacePage = () => {
                             <ArrowLeft size={18} className="mr-1" />
                             返回我的团队
                         </button>
-                        
+
                         <div className="flex items-center space-x-4">
                             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white font-bold text-3xl shadow-lg">
                                 {teamData?.name ? teamData.name.charAt(0).toUpperCase() : 'T'}
@@ -614,11 +667,10 @@ const TeamSpacePage = () => {
                     <div className="flex space-x-2 mb-6 border-b border-gray-200">
                         <button
                             onClick={() => setActiveTab('tasks')}
-                            className={`px-6 py-3 font-bold text-sm tracking-wide border-b-2 transition-all ${
-                                activeTab === 'tasks' 
-                                ? 'border-emerald-600 text-emerald-600' 
-                                : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-100/50'
-                            }`}
+                            className={`px-6 py-3 font-bold text-sm tracking-wide border-b-2 transition-all ${activeTab === 'tasks'
+                                    ? 'border-emerald-600 text-emerald-600'
+                                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-100/50'
+                                }`}
                         >
                             <div className="flex items-center space-x-2">
                                 <LayoutDashboard size={18} />
@@ -627,11 +679,10 @@ const TeamSpacePage = () => {
                         </button>
                         <button
                             onClick={() => setActiveTab('members')}
-                            className={`px-6 py-3 font-bold text-sm tracking-wide border-b-2 transition-all ${
-                                activeTab === 'members' 
-                                ? 'border-emerald-600 text-emerald-600' 
-                                : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-100/50'
-                            }`}
+                            className={`px-6 py-3 font-bold text-sm tracking-wide border-b-2 transition-all ${activeTab === 'members'
+                                    ? 'border-emerald-600 text-emerald-600'
+                                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-100/50'
+                                }`}
                         >
                             <div className="flex items-center space-x-2">
                                 <Users size={18} />
@@ -653,25 +704,25 @@ const TeamSpacePage = () => {
                     <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl border border-gray-100">
                         <div className="flex justify-between items-center mb-6">
                             <h3 className="text-xl font-bold text-gray-800">添加团队成员</h3>
-                            <button 
+                            <button
                                 onClick={() => setIsAddingMember(false)}
                                 className="text-gray-400 hover:text-gray-600 transition-colors"
                             >
                                 ✕
                             </button>
                         </div>
-                        
+
                         <form onSubmit={handleAddMember}>
                             <div className="mb-6">
                                 <label htmlFor="username" className="block text-sm font-semibold text-gray-700 mb-2">
                                     目标用户的 Username
                                 </label>
-                                <input 
+                                <input
                                     id="username"
-                                    type="text" 
+                                    type="text"
                                     value={newMemberUsername}
                                     onChange={(e) => { setNewMemberUsername(e.target.value); setInviteError(''); }}
-                                    placeholder="输入要添加的系统用户名" 
+                                    placeholder="输入要添加的系统用户名"
                                     className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all outline-none"
                                     autoFocus
                                     required
@@ -684,9 +735,9 @@ const TeamSpacePage = () => {
                                     </p>
                                 )}
                             </div>
-                            
+
                             <div className="flex justify-end space-x-3">
-                                <button 
+                                <button
                                     type="button"
                                     onClick={() => setIsAddingMember(false)}
                                     className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-semibold transition-colors"
@@ -694,7 +745,7 @@ const TeamSpacePage = () => {
                                 >
                                     取消
                                 </button>
-                                <button 
+                                <button
                                     type="submit"
                                     disabled={isSubmitting || !newMemberUsername.trim() || !!inviteError}
                                     className="px-4 py-2 text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 rounded-lg font-bold shadow-md transition-all flex items-center"
@@ -720,12 +771,92 @@ const TeamSpacePage = () => {
                 setTask={(newTaskData) => setTaskModalConfig(prev => ({ ...prev, taskData: newTaskData }))}
                 onSave={handleTaskSave}
                 onDelete={() => handleTaskDelete(taskModalConfig.taskData?.id)}
-                allTags={[]} // 团队可能需要团队专属的标签体系，目前传空数组，支持内置状态
+                allTags={taskTags} // 传入团队标签
                 isTeamTask={true}
                 teamMembers={members}
                 currentUserRole={currentUserRole}
                 currentUserId={currentUser?.id}
             />
+
+            {/* Team Tag Management Modal */}
+            {isManagingTags && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+                        <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
+                            <h3 className="font-bold text-gray-800 flex items-center gap-2">
+                                <Tag size={18} className="text-emerald-600" />
+                                管理团队标签
+                            </h3>
+                            <button onClick={() => setIsManagingTags(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="p-6">
+                            {/* Create Tag Form */}
+                            <form onSubmit={handleCreateTag} className="mb-6 bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
+                                <h4 className="text-xs font-bold text-emerald-800 uppercase tracking-wider mb-3">新增团队标签</h4>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        placeholder="标签名称"
+                                        value={newTagData.name}
+                                        onChange={e => setNewTagData({ ...newTagData, name: e.target.value })}
+                                        className="flex-1 px-3 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                                        maxLength={10}
+                                    />
+                                    <input
+                                        type="color"
+                                        value={newTagData.color}
+                                        onChange={e => setNewTagData({ ...newTagData, color: e.target.value })}
+                                        className="w-10 h-10 p-1 bg-white border rounded-lg cursor-pointer"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={isCreatingTag || !newTagData.name.trim()}
+                                        className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700 disabled:bg-emerald-300 transition-all flex items-center"
+                                    >
+                                        {isCreatingTag ? <Loader2 size={16} className="animate-spin" /> : <Plus size={18} />}
+                                    </button>
+                                </div>
+                            </form>
+
+                            {/* Tag List */}
+                            <div className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                                {taskTags.length > 0 ? (
+                                    taskTags.map(tag => (
+                                        <div key={tag.id} className="flex items-center justify-between p-3 bg-white border rounded-xl hover:shadow-sm transition-all group">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-4 h-4 rounded-full" style={{ backgroundColor: tag.color }}></div>
+                                                <span className="font-medium text-gray-700">{tag.name}</span>
+                                            </div>
+                                            <button
+                                                onClick={() => handleDeleteTag(tag.id)}
+                                                className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                            >
+                                                <X size={16} />
+                                            </button>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <div className="text-center py-8 text-gray-400 italic text-sm">
+                                        暂无团队共享标签
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 text-right">
+                            <button
+                                onClick={() => setIsManagingTags(false)}
+                                className="px-5 py-2 bg-white border border-gray-200 text-gray-700 font-bold rounded-xl hover:bg-gray-100 transition-all"
+                            >
+                                完成
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </PageTransition>
     );
 };

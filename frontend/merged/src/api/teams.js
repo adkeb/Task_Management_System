@@ -67,6 +67,26 @@ export function getTeamTaskTags(teamId) {
 }
 
 /**
+ * 为团队创建新标签 (Owner/Admin 权限)
+ * @param {number|string} teamId 
+ * @param {Object} data - { name, color }
+ * @returns {Promise}
+ */
+export function createTeamTagApi(teamId, data) {
+    return request.post(`/teams/${teamId}/tags`, data);
+}
+
+/**
+ * 删除团队标签 (Owner/Admin 权限)
+ * @param {number|string} teamId 
+ * @param {number|string} tagId 
+ * @returns {Promise}
+ */
+export function deleteTeamTagApi(teamId, tagId) {
+    return request.delete(`/teams/${teamId}/tags/${tagId}`);
+}
+
+/**
  * 获取分配给当前用户的团队任务
  * @param {Object} params - 查询参数，例如 { sort_by, order }
  * @returns {Promise}
