@@ -5,6 +5,7 @@ from db.database import db
 from db.models import User, Team, TeamMember, Task, TeamRole
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_
+from services.tag_service import TagService
 from utils.constants import (
     HTTP_OK,
     HTTP_CREATED,
@@ -483,3 +484,73 @@ def get_available_members(team_code):
             'email': user.email
         } for user in users]
     }), HTTP_OK
+
+
+
+# 10. 获取团队标签列表 (Member, Admin, Owner 均可)
+@teams_bp.route('/<team_code>/tags', methods=['GET'])
+@jwt_required()
+def get_team_tags_route(team_code):
+    current_user_id = _current_user_id()
+    team, error = resolve_team_by_code(team_code)
+    if error:
+        return _error(error, HTTP_NOT_FOUND)
+
+    try:
+        tags = TagService.get_team_tags(team.id, current_user_id)
+        return jsonify([t.to_dict() for t in tags]), HTTP_OK
+    except PermissionError as e:
+        return _error(str(e), HTTP_FORBIDDEN)
+
+# 11. 创建团队标签 (仅 Owner)
+@teams_bp.route('/<team_code>/tags', methods=['POST'])
+@jwt_required()
+def create_team_tag_route(team_code):
+    current_user_id = _current_user_id()
+    team, error = resolve_team_by_code(team_code)
+    if error:
+        return _error(error, HTTP_NOT_FOUND)
+
+    data = request.get_json() or {}
+    try:
+        new_tag = TagService.create_tag(current_user_id, data, team_id=team.id)
+        return jsonify(new_tag.to_dict()), HTTP_CREATED
+    except PermissionError as e:
+        return _error(str(e), HTTP_FORBIDDEN)
+    except ValueError as e:
+        return _error(str(e), HTTP_BAD_REQUEST)
+
+# 12. 修改团队标签 (仅 Owner)
+@teams_bp.route('/<team_code>/tags/<int:tag_id>', methods=['PUT'])
+@jwt_required()
+def update_team_tag_route(team_code, tag_id):
+    current_user_id = _current_user_id()
+    team, error = resolve_team_by_code(team_code)
+    if error:
+        return _error(error, HTTP_NOT_FOUND)
+
+    data = request.get_json() or {}
+    try:
+        updated_tag = TagService.update_tag(tag_id, current_user_id, data, team_id=team.id)
+        return jsonify(updated_tag.to_dict()), HTTP_OK
+    except PermissionError as e:
+        return _error(str(e), HTTP_FORBIDDEN)
+    except ValueError as e:
+        return _error(str(e), HTTP_BAD_REQUEST)
+
+# 13. 删除团队标签 (仅 Owner)
+@teams_bp.route('/<team_code>/tags/<int:tag_id>', methods=['DELETE'])
+@jwt_required()
+def delete_team_tag_route(team_code, tag_id):
+    current_user_id = _current_user_id()
+    team, error = resolve_team_by_code(team_code)
+    if error:
+        return _error(error, HTTP_NOT_FOUND)
+
+    try:
+        TagService.delete_tag(tag_id, current_user_id, team_id=team.id)
+        return jsonify({'message': '团队标签已删除'}), HTTP_OK
+    except PermissionError as e:
+        return _error(str(e), HTTP_FORBIDDEN)
+    except ValueError as e:
+        return _error(str(e), HTTP_BAD_REQUEST)

@@ -60,3 +60,64 @@ class TagService:
         db.session.add(new_tag)
         db.session.commit()
         return new_tag
+
+
+    @staticmethod
+    def update_tag(tag_id, user_id, data, team_id=None):
+        """修改标签 (个人或团队)"""
+        tag = Tag.query.get(tag_id)
+        if not tag:
+            raise ValueError("标签不存在")
+
+        new_name = data.get('name', '').strip()
+        new_color = data.get('color')
+
+        if team_id:
+            if tag.team_id != team_id:
+                raise ValueError("该标签不属于此团队")
+            
+            # 仅限 Owner
+            role = get_user_role_in_team(user_id, team_id)
+            if role != TeamRole.OWNER.value:
+                raise PermissionError("只有团队拥有者可以修改团队标签")
+            
+            if new_name and new_name != tag.name:
+                if Tag.query.filter_by(team_id=team_id, name=new_name).first():
+                    raise ValueError("该团队下已存在同名标签")
+        else:
+            if tag.user_id != user_id:
+                raise PermissionError("无权修改他人的个人标签")
+                
+            if new_name and new_name != tag.name:
+                if Tag.query.filter_by(user_id=user_id, name=new_name).first():
+                    raise ValueError("新标签名称已存在")
+
+        if new_name:
+            tag.name = new_name
+        if new_color:
+            tag.color = new_color
+
+        db.session.commit()
+        return tag
+
+    @staticmethod
+    def delete_tag(tag_id, user_id, team_id=None):
+        """删除标签 (个人或团队)"""
+        tag = Tag.query.get(tag_id)
+        if not tag:
+            raise ValueError("标签不存在")
+
+        if team_id:
+            if tag.team_id != team_id:
+                raise ValueError("该标签不属于此团队")
+            
+            # 仅限 Owner
+            role = get_user_role_in_team(user_id, team_id)
+            if role != TeamRole.OWNER.value:
+                raise PermissionError("只有团队拥有者可以删除团队标签")
+        else:
+            if tag.user_id != user_id:
+                raise PermissionError("无权删除他人的个人标签")
+
+        db.session.delete(tag)
+        db.session.commit()

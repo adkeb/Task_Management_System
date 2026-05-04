@@ -81,7 +81,7 @@ class TaskService:
     def _validate_tag_scope(tag_id, user_id, team_id):
         """核心：校验标签是否属于正确的个人或团队"""
         tag_id = TaskService._normalize_optional_int(tag_id, 'tag_id')
-        if tag_id is None:
+        if tag_id is None or tag_id == 0:
             return
         
         tag = db.session.get(Tag, tag_id)
