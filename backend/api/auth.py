@@ -1,5 +1,11 @@
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
+from flask_jwt_extended import (
+    create_access_token, 
+    jwt_required, 
+    get_jwt_identity,
+    set_access_cookies,
+    unset_jwt_cookies
+)
 from db import db
 from db.models import User
 from utils.validators import validate_username, validate_password
@@ -41,7 +47,15 @@ def register():
     db.session.add(user)
     db.session.commit()
 
-    return jsonify({'message': '注册成功'}), HTTP_CREATED
+    # 注册后自动登录，并设置 cookie
+    access_token = create_access_token(identity=str(user.id))
+    response = jsonify({
+        'message': '注册成功',
+        'username': user.username,
+        'user_id': user.id
+    })
+    set_access_cookies(response, access_token)
+    return response, HTTP_CREATED
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
@@ -82,7 +96,15 @@ def login():
 
     # 创建访问令牌
     access_token = create_access_token(identity=str(user.id))
-    return jsonify({'access_token': access_token, 'user_id': user.id, 'username': user.username}), HTTP_OK
+    response = jsonify({'message': '登录成功', 'user_id': user.id, 'username': user.username})
+    set_access_cookies(response, access_token)
+    return response, HTTP_OK
+
+@auth_bp.route('/logout', methods=['POST'])
+def logout():
+    response = jsonify({'message': '登出成功'})
+    unset_jwt_cookies(response)
+    return response, HTTP_OK
 
 @auth_bp.route('/me', methods=['GET'])
 @jwt_required()

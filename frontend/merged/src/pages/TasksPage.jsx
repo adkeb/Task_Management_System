@@ -201,10 +201,10 @@ const TasksPage = () => {
 
     useEffect(() => {
         const initSession = async () => {
-            const token = localStorage.getItem('token');
+            const userStr = localStorage.getItem('user');
 
-            // 没有 Token则跳转登录页
-            if (!token) {
+            // 没有用户信息则跳转登录页
+            if (!userStr) {
                 navigate('/login');
                 return;
             }

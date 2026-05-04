@@ -47,13 +47,15 @@ const Register = () => {
     const submitData = async () => {
         try {
             const res = await registerApi({ username, password });
-            // 如果后端注册接口也返回了 token，直接在这里登录
-            if (res.token) {
-                localStorage.setItem('token', res.token);
-                localStorage.setItem('user', JSON.stringify({ username: res.username }));
+            // 如果后端注册接口也返回了用户信息，说明自动登录成功
+            if (res.username) {
+                localStorage.setItem('user', JSON.stringify({ 
+                    username: res.username,
+                    user_id: res.user_id
+                }));
                 navigate('/tasks'); // 立即跳转到任务页
             } else {
-                // 如果后端注册不给 token，只给成功消息，则显示成功弹窗提示用户登录
+                // 如果后端注册只给成功消息，则显示成功弹窗提示用户登录
                 setShowSuccessModal(true);
             }
         } catch (err) {
