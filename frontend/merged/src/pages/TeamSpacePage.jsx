@@ -2,7 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle, ChevronDown, Trash2 } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
-import { getTeamDetail, getTeamTasks, getTeamTaskTags, addTeamMember, updateMemberRole, createTeamTask, updateTeamTask, deleteTeamTask, deleteTeam } from '../api/teams';
+import { 
+    getTeamDetail, 
+    getTeamTasks, 
+    getTeamTaskTags, 
+    addTeamMember, 
+    updateMemberRole, 
+    createTeamTask, 
+    updateTeamTask, 
+    deleteTeamTask, 
+    deleteTeam,
+    createTeamTagApi,
+    deleteTeamTagApi
+} from '../api/teams';
 import { getUserProfileApi } from '../api/users';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
@@ -65,6 +77,11 @@ const TeamSpacePage = () => {
         mode: 'view', // 'create', 'view', 'edit'
         taskData: null
     });
+
+    // Team Tags Management State
+    const [isManagingTags, setIsManagingTags] = useState(false);
+    const [newTagData, setNewTagData] = useState({ name: '', color: '#10b981' });
+    const [isCreatingTag, setIsCreatingTag] = useState(false);
 
     const canManageTeamTasks = currentUserRole === 'admin' || currentUserRole === 'owner';
 
@@ -139,6 +156,36 @@ const TeamSpacePage = () => {
         fetchTeamSpaceData();
         loadTags();
     }, [teamId, currentPage, pageSize, queryConfig]);
+
+    const handleCreateTag = async (e) => {
+        e.preventDefault();
+        if (!newTagData.name.trim()) return;
+        setIsCreatingTag(true);
+        try {
+            await createTeamTagApi(teamId, newTagData);
+            setNewTagData({ name: '', color: '#10b981' });
+            // 重新加载标签列表
+            const tagsRes = await getTeamTaskTags(teamId);
+            setTaskTags(tagsRes || []);
+            setPageNotice({ type: 'success', text: '团队标签创建成功' });
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '创建标签失败' });
+        } finally {
+            setIsCreatingTag(false);
+        }
+    };
+
+    const handleDeleteTag = async (tagId) => {
+        if (!window.confirm('确定要删除此团队标签吗？相关任务将变为“无标签”。')) return;
+        try {
+            await deleteTeamTagApi(teamId, tagId);
+            const tagsRes = await getTeamTaskTags(teamId);
+            setTaskTags(tagsRes || []);
+            setPageNotice({ type: 'success', text: '标签已删除' });
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '删除标签失败' });
+        }
+    };
 
     // Clear page notice on route change or team switch
     useEffect(() => {
@@ -415,6 +462,15 @@ const TeamSpacePage = () => {
                     >
                         <Plus size={18} className="mr-1" />
                         创建任务
+                    </button>
+                )}
+                {currentUserRole === 'owner' && (
+                    <button
+                        onClick={() => setIsManagingTags(true)}
+                        className="flex items-center px-4 py-2 bg-white text-emerald-600 border border-emerald-600 rounded-lg font-bold hover:bg-emerald-50 transition-colors shadow-sm ml-2"
+                    >
+                        <Tag size={18} className="mr-1" />
+                        管理标签
                     </button>
                 )}
             </div>
@@ -720,12 +776,92 @@ const TeamSpacePage = () => {
                 setTask={(newTaskData) => setTaskModalConfig(prev => ({ ...prev, taskData: newTaskData }))}
                 onSave={handleTaskSave}
                 onDelete={() => handleTaskDelete(taskModalConfig.taskData?.id)}
-                allTags={[]} // 团队可能需要团队专属的标签体系，目前传空数组，支持内置状态
+                allTags={taskTags} // 传入团队标签
                 isTeamTask={true}
                 teamMembers={members}
                 currentUserRole={currentUserRole}
                 currentUserId={currentUser?.id}
             />
+
+            {/* Team Tag Management Modal */}
+            {isManagingTags && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+                        <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
+                            <h3 className="font-bold text-gray-800 flex items-center gap-2">
+                                <Tag size={18} className="text-emerald-600" />
+                                管理团队标签
+                            </h3>
+                            <button onClick={() => setIsManagingTags(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
+                                <X size={20} />
+                            </button>
+                        </div>
+                        
+                        <div className="p-6">
+                            {/* Create Tag Form */}
+                            <form onSubmit={handleCreateTag} className="mb-6 bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
+                                <h4 className="text-xs font-bold text-emerald-800 uppercase tracking-wider mb-3">新增团队标签</h4>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        placeholder="标签名称"
+                                        value={newTagData.name}
+                                        onChange={e => setNewTagData({ ...newTagData, name: e.target.value })}
+                                        className="flex-1 px-3 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                                        maxLength={10}
+                                    />
+                                    <input
+                                        type="color"
+                                        value={newTagData.color}
+                                        onChange={e => setNewTagData({ ...newTagData, color: e.target.value })}
+                                        className="w-10 h-10 p-1 bg-white border rounded-lg cursor-pointer"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={isCreatingTag || !newTagData.name.trim()}
+                                        className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700 disabled:bg-emerald-300 transition-all flex items-center"
+                                    >
+                                        {isCreatingTag ? <Loader2 size={16} className="animate-spin" /> : <Plus size={18} />}
+                                    </button>
+                                </div>
+                            </form>
+
+                            {/* Tag List */}
+                            <div className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                                {taskTags.length > 0 ? (
+                                    taskTags.map(tag => (
+                                        <div key={tag.id} className="flex items-center justify-between p-3 bg-white border rounded-xl hover:shadow-sm transition-all group">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-4 h-4 rounded-full" style={{ backgroundColor: tag.color }}></div>
+                                                <span className="font-medium text-gray-700">{tag.name}</span>
+                                            </div>
+                                            <button
+                                                onClick={() => handleDeleteTag(tag.id)}
+                                                className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                            >
+                                                <X size={16} />
+                                            </button>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <div className="text-center py-8 text-gray-400 italic text-sm">
+                                        暂无团队共享标签
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 text-right">
+                            <button
+                                onClick={() => setIsManagingTags(false)}
+                                className="px-5 py-2 bg-white border border-gray-200 text-gray-700 font-bold rounded-xl hover:bg-gray-100 transition-all"
+                            >
+                                完成
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </PageTransition>
     );
 };
