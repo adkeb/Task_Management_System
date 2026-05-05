@@ -6,6 +6,8 @@ import TasksPage from './pages/TasksPage';
 import PanoramaPage from './pages/PanoramaPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import ProfilePage from './pages/ProfilePage';
+import TeamsPage from './pages/TeamsPage';
+import TeamSpacePage from './pages/TeamSpacePage';
 
 function App() {
   return (
@@ -38,6 +40,24 @@ function App() {
           element={
             <ProtectedRoute>
               <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        {/* 我的团队页 */}
+        <Route
+          path="/teams"
+          element={
+            <ProtectedRoute>
+              <TeamsPage />
+            </ProtectedRoute>
+          }
+        />
+        {/* 团队空间页 */}
+        <Route
+          path="/teams/:teamId"
+          element={
+            <ProtectedRoute>
+              <TeamSpacePage />
             </ProtectedRoute>
           }
         />

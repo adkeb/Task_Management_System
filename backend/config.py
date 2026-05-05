@@ -1,5 +1,6 @@
 import os
-import socket
+# 冗余代码：当前配置没有按主机名分支，socket 暂不需要。
+# import socket
 from datetime import timedelta
 
 class Config:
@@ -10,7 +11,10 @@ class Config:
 
     JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY') or 'jwt-dev-secret'
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=1)
-    JWT_TOKEN_LOCATION = ['headers']
+    JWT_TOKEN_LOCATION = ['cookies']
+    JWT_COOKIE_SECURE = False  # 如果是 HTTPS 应该设为 True
+    JWT_COOKIE_CSRF_PROTECT = False  # 如果启用 CSRF 保护需要额外处理，这里先简化
+    JWT_ACCESS_COOKIE_NAME = 'access_token_cookie'
     JWT_HEADER_NAME = 'Authorization'
     JWT_HEADER_TYPE = 'Bearer'
     JSON_AS_ASCII = False

@@ -1,14 +1,16 @@
 from datetime import datetime
 from sqlalchemy import event
+from enum import Enum
 from werkzeug.security import generate_password_hash, check_password_hash
 from .database import db
-from .test_data import INITIAL_TAGS
-from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR
+from .test_data import INITIAL_TAGS, INITIAL_TEAM_TAGS
+from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR, DEFAULT_STATUS, DEFAULT_PRIORITY
 
 class User(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(20), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=True)
     password_hash = db.Column(db.String(128), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     nickname = db.Column(db.String(20)) 
@@ -27,25 +29,78 @@ class User(db.Model):
         return {
             'id': self.id,
             'username': self.username,
+            'email': self.email,
             'nickname': self.nickname,
             'avatar_url': self.avatar_url,
             'bio': self.bio,
             'created_at': self.created_at.isoformat()
         }
 
-    tasks = db.relationship('Task', backref='owner', lazy=True, cascade='all, delete-orphan')
+    tasks = db.relationship(
+        'Task',
+        foreign_keys='Task.user_id',
+        backref='owner',
+        lazy=True,
+        cascade='all, delete-orphan',
+        overlaps='creator,created_tasks'
+    )
+
+class TeamRole(str, Enum):
+    OWNER = "owner"
+    ADMIN = "admin"
+    MEMBER = "member"
+    
+class Team(db.Model):
+    __tablename__ = 'teams'
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(7), unique=True, nullable=False)  # 7 位团队编号
+    name = db.Column(db.String(64), nullable=False)
+    description = db.Column(db.String(255), default='')
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # 建立与成员的关联
+    members = db.relationship('TeamMember', backref='team', cascade="all, delete-orphan")
+    # 建立与任务的关联
+    tasks = db.relationship('Task', backref='team', lazy=True, cascade="all, delete-orphan")
+    tags = db.relationship('Tag', backref='team', lazy=True, cascade="all, delete-orphan") # 团队标签集：由 Owner 维护
+
+class TeamMember(db.Model):
+    __tablename__ = 'team_members'
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), primary_key=True)
+    team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), primary_key=True)
+    role = db.Column(db.String(20), default=TeamRole.MEMBER.value, nullable=False)
+    joined_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # 建立与用户的关联，方便反向查询用户在哪些团队
+    user = db.relationship('User', backref=db.backref('team_memberships', cascade="all, delete-orphan"))
 
 class Task(db.Model):
     __tablename__ = 'tasks'
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100), nullable=False)
-    description = db.Column(db.Text)
-    status = db.Column(db.String(20), default='pending')
-    priority = db.Column(db.String(10), default='medium')
+    description = db.Column(db.String(500)) # 长度限制
+    status = db.Column(db.String(20), default=DEFAULT_STATUS)
+    priority = db.Column(db.String(10), default=DEFAULT_PRIORITY)
     deadline = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+
+
+    # 归属关系
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False) # 创建者
+    team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), nullable=True) # NULL 表示个人任务
+    assignee_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True) # 执行者
+    
+    # 反向引用定义
+    creator = db.relationship(
+        'User',
+        foreign_keys=[user_id],
+        backref=db.backref('created_tasks', overlaps='owner,tasks'),
+        overlaps='owner,tasks'
+    )
+    assignee = db.relationship('User', foreign_keys=[assignee_id], backref='assigned_tasks')
+
     # 删除标签时，任务的tag_id设置为NULL，即无标签
     tag_id = db.Column(db.Integer, db.ForeignKey('tags.id', ondelete='SET NULL'))
     tag_ref = db.relationship('Tag', backref='associated_tasks')
@@ -70,7 +125,13 @@ class Task(db.Model):
             'is_overdue': is_overdue,
             'created_at': self.created_at.isoformat(),
             'updated_at': self.updated_at.isoformat(),
-            'user_id': self.user_id
+            'user_id': self.user_id,
+            'creator_name': self.creator.username if self.creator else None,
+            'assignee_id': self.assignee_id, 
+            'assignee_name': self.assignee.username if self.assignee else None,
+            'team_id': self.team_id,
+            'team_code': self.team.code if self.team else None,
+            'team_name': self.team.name if self.team else None,
         }
     
 class Tag(db.Model):
@@ -78,10 +139,15 @@ class Tag(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(20), nullable=False)
     color = db.Column(db.String(7), default=DEFAULT_TAG_COLOR)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    # 标签归属
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), nullable=True)
     
-    # 同一个用户下标签名不能重复
-    __table_args__ = (db.UniqueConstraint('user_id', 'name', name='_user_tag_uc'),)
+    # 约束：同一用户下/同一团队下标签名唯一
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'name', name='_user_tag_uc'),
+        db.UniqueConstraint('team_id', 'name', name='_team_tag_uc'),
+    )
 
     def to_dict(self):
         return {'id': self.id, 'name': self.name, 'color': self.color}
@@ -102,5 +168,27 @@ def provide_default_tags(mapper, connection, target):
                 "user_id": target.id
             } 
             for tag in INITIAL_TAGS
+        ]
+    )
+
+
+@event.listens_for(Team, 'after_insert')
+def provide_default_team_tags(mapper, connection, target):
+    """
+    当新的 Team 插入数据库后，自动触发此函数，为团队初始化默认标签
+    """
+    tag_table = Tag.__table__
+    
+    
+    connection.execute(
+        tag_table.insert(),
+        [
+            {
+                "name": tag['name'], 
+                "color": tag['color'], 
+                "team_id": target.id,   # 绑定到刚创建的团队 ID
+                "user_id": None         # 明确表明这是团队标签，而非个人标签
+            } 
+            for tag in INITIAL_TEAM_TAGS
         ]
     )

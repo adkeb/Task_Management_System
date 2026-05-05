@@ -7,3 +7,10 @@ INITIAL_TAGS = [
     {"name": "健康", "color": "#ec4899"},   
     {"name": "其他", "color": "#6b7280"},   
 ]
+
+INITIAL_TEAM_TAGS = [
+    {"name": "开发", "color": "#3B82F6"}, # 蓝色
+    {"name": "测试", "color": "#10B981"}, # 绿色
+    {"name": "研发", "color": "#8B5CF6"}, # 紫色
+    {"name": "设计", "color": "#F59E0B"}, # 橙色
+]

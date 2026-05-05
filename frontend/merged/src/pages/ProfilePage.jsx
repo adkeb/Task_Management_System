@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Camera, ShieldCheck, Tag, LogOut, Edit3 } from 'lucide-react';
 import { getUserProfileApi, updateProfileApi, changePasswordApi } from '../api/users';
+import { logoutApi } from '../api/auth';
 import { TaskTag } from '../components/TaskTags';
 import { getTagsApi, createTagApi, deleteTagApi, updateTagApi } from '../api/tags';
 import { TAG_CONFIG } from '../constants/index';
@@ -62,8 +63,13 @@ const ProfilePage = () => {
         }
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('token'); // 清理登录态
+    const handleLogout = async () => {
+        try {
+            await logoutApi();
+        } catch (err) {
+            console.error("Logout failed:", err);
+        }
+        localStorage.removeItem('user'); // 清理用户信息
         navigate('/login');
     };
 

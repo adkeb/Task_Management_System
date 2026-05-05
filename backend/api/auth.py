@@ -1,16 +1,30 @@
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
+from flask_jwt_extended import (
+    create_access_token, 
+    jwt_required, 
+    get_jwt_identity,
+    set_access_cookies,
+    unset_jwt_cookies
+)
 from db import db
 from db.models import User
 from utils.validators import validate_username, validate_password
 from utils.login_limiter import limiter
-from utils.constants import (HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_UNAUTHORIZED, HTTP_NOT_FOUND, HTTP_CONFLICT, HTTP_TOO_MANY_REQUESTS)
+from utils.constants import (
+    HTTP_OK,
+    HTTP_CREATED,
+    HTTP_BAD_REQUEST,
+    HTTP_UNAUTHORIZED,
+    HTTP_NOT_FOUND,
+    HTTP_CONFLICT,
+    HTTP_TOO_MANY_REQUESTS,
+)
 
 auth_bp = Blueprint('auth', __name__)
 
 @auth_bp.route('/register', methods=['POST'])
 def register():
-    data = request.get_json()
+    data = request.get_json() or {}
     username = data.get('username')
     password = data.get('password')
 
@@ -33,11 +47,19 @@ def register():
     db.session.add(user)
     db.session.commit()
 
-    return jsonify({'message': '注册成功'}), HTTP_CREATED
+    # 注册后自动登录，并设置 cookie
+    access_token = create_access_token(identity=str(user.id))
+    response = jsonify({
+        'message': '注册成功',
+        'username': user.username,
+        'user_id': user.id
+    })
+    set_access_cookies(response, access_token)
+    return response, HTTP_CREATED
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
-    data = request.get_json()
+    data = request.get_json() or {}
     username = data.get('username')
     password = data.get('password')
 
@@ -74,13 +96,21 @@ def login():
 
     # 创建访问令牌
     access_token = create_access_token(identity=str(user.id))
-    return jsonify({'access_token': access_token, 'user_id': user.id, 'username': user.username}), HTTP_OK
+    response = jsonify({'message': '登录成功', 'user_id': user.id, 'username': user.username})
+    set_access_cookies(response, access_token)
+    return response, HTTP_OK
+
+@auth_bp.route('/logout', methods=['POST'])
+def logout():
+    response = jsonify({'message': '登出成功'})
+    unset_jwt_cookies(response)
+    return response, HTTP_OK
 
 @auth_bp.route('/me', methods=['GET'])
 @jwt_required()
 def me():
     user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user = db.session.get(User, int(user_id))
     if not user:
         return jsonify({'error': '用户不存在'}), HTTP_NOT_FOUND
     return jsonify({'id': user.id, 'username': user.username})

@@ -6,18 +6,16 @@ import { HTTP_STATUS } from './const';
  */
 const service = axios.create({
     baseURL: '/api',
-    timeout: 5000
+    timeout: 5000,
+    withCredentials: true // 允许跨域携带 cookie
 });
 
 /**
- * 请求拦截器：自动注入 Token，从本地存储读取身份证明
+ * 请求拦截器：从本地存储读取身份证明 (已移除 token 注入)
  */
 service.interceptors.request.use(
     (config) => {
-        const token = localStorage.getItem('token');
-        if (token) {
-            config.headers['Authorization'] = `Bearer ${token}`;
-        }
+        // 不再从 localStorage 获取 token 注入 Header
         return config;
     },
     (error) => Promise.reject(error)
@@ -39,8 +37,7 @@ service.interceptors.response.use(
         // 如果收到 401 错误，说明登录失效 
         if (status === HTTP_STATUS.UNAUTHORIZED) {
             console.warn("登录已失效，正在清理凭证...");
-            // 清除本地存储中的 token 和用户信息 
-            localStorage.removeItem('token');
+            // 清除本地存储中的用户信息 
             localStorage.removeItem('user');
         }
 

@@ -47,14 +47,14 @@ const Login = () => {
         try {
             const res = await loginApi({ username, password });
 
-            // 登录成功后存储 Token 和用户信息
-            localStorage.setItem('token', res.access_token || res.token);
-            localStorage.setItem('user', JSON.stringify(res.user || { username }));
+            // 登录成功后存储用户信息 (不再存储 token 到 localStorage)
+            localStorage.setItem('user', JSON.stringify({ 
+                username: res.username || username,
+                user_id: res.user_id 
+            }));
 
             // 跳转到任务列表
-            // navigate('/tasks');
-            // 登录成功后
-            navigate('/tasks');  // 替代原来的 window.location.href
+            navigate('/tasks');
         } catch (err) {
             const backendMessage = err.data?.error || '服务器连接失败，请稍后再试';
             setErrorMessage(backendMessage);

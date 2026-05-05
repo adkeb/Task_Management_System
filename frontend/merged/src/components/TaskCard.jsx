@@ -1,5 +1,5 @@
 import React from 'react';
-import { Edit2, Trash2 } from 'lucide-react';
+import { Edit2, Trash2, User } from 'lucide-react';
 import { PriorityTag, StatusTag } from './TaskTags';
 import { formatRelativeTime, formatDeadlineWithWeek } from '../utils/time';
 import { TAG_CONFIG } from '../constants/index';
@@ -10,6 +10,7 @@ const TaskCard = ({
     isManagementMode,
     isSelected,
     isLoading,
+    hideActions = false,
     onCardClick,
     onSelectChange,
     onEditClick,
@@ -45,6 +46,15 @@ const TaskCard = ({
                     <h4 className="font-bold text-gray-800 text-sm md:text-lg truncate pr-2 leading-tight" title={task.title}>
                         {task.title}
                     </h4>
+                    {task.sourceLabel && (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
+                            task.sourceType === 'team'
+                                ? 'bg-indigo-100 text-indigo-700 border border-indigo-200'
+                                : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                        }`}>
+                            {task.sourceLabel}
+                        </span>
+                    )}
                 </div>
 
                 <div className="flex items-center space-x-1 md:space-x-2 shrink-0">
@@ -66,8 +76,14 @@ const TaskCard = ({
                 {task.description || "暂无描述"}
             </p>
 
-            <p className="text-gray-400 text-[10px] mb-3 font-medium uppercase tracking-wider">
-                更新于 {formatRelativeTime(task.updated_at)}
+            <p className="text-gray-400 text-[10px] mb-3 font-medium uppercase tracking-wider flex justify-between items-center">
+                <span>更新于 {formatRelativeTime(task.updated_at)}</span>
+                {task.assignee_name && (
+                    <span className="flex items-center gap-1 bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded-md font-bold">
+                        <User size={10} />
+                        {task.assignee_name}
+                    </span>
+                )}
             </p>
 
             <div className="flex justify-between items-center text-xs mt-4">
@@ -79,7 +95,7 @@ const TaskCard = ({
                 </div>
 
                 {/* 悬浮操作条 */}
-                {!isManagementMode && (
+                {(!isManagementMode && !hideActions) && (
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity flex space-x-1">
                         <button
                             onClick={(e) => { e.stopPropagation(); onEditClick(task); }}
