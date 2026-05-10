@@ -50,20 +50,26 @@ class TeamRole(str, Enum):
     ADMIN = "admin"
     MEMBER = "member"
     
+    def to_dict(self):
+
 class Team(db.Model):
     __tablename__ = 'teams'
     id = db.Column(db.Integer, primary_key=True)
-    code = db.Column(db.String(7), unique=True, nullable=False)  # 7 位团队编号
+    code = db.Column(db.String(7), unique=True, nullable=False)
     name = db.Column(db.String(64), nullable=False)
     description = db.Column(db.String(255), default='')
     owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    deputy_owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)  # 新增：副 Owner
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    is_active = db.Column(db.Boolean, default=True)
     
-    # 建立与成员的关联
+    # 关系
+    owner = db.relationship('User', foreign_keys=[owner_id])
+    deputy_owner = db.relationship('User', foreign_keys=[deputy_owner_id])
     members = db.relationship('TeamMember', backref='team', cascade="all, delete-orphan")
-    # 建立与任务的关联
     tasks = db.relationship('Task', backref='team', lazy=True, cascade="all, delete-orphan")
-    tags = db.relationship('Tag', backref='team', lazy=True, cascade="all, delete-orphan") # 团队标签集：由 Owner 维护
+    tags = db.relationship('Tag', backref='team', lazy=True, cascade="all, delete-orphan")
+    elections = db.relationship('OwnerElection', backref='team', cascade="all, delete-orphan")
 
 class TeamMember(db.Model):
     __tablename__ = 'team_members'
