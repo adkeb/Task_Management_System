@@ -168,3 +168,30 @@ export function removeTeamMember(teamId, userId) {
 export function transferOwnership(teamId, data) {
   return request.put(`/teams/${teamId}/transfer`, data);
 }
+
+// 添加以下函数到 teams.js
+
+/**
+ * 设置副 Owner
+ * @param {string} teamCode 团队编号
+ * @param {number} deputyOwnerId 副 Owner 的用户 ID
+ */
+export function setDeputyOwner(teamCode, deputyOwnerId) {
+    return request.put(`/teams/${teamCode}/deputy-owner`, { deputy_owner_id: deputyOwnerId });
+}
+
+/**
+ * 获取副 Owner
+ * @param {string} teamCode 团队编号
+ */
+export function getDeputyOwner(teamCode) {
+    return request.get(`/teams/${teamCode}/deputy-owner`);
+}
+
+/**
+ * 移除副 Owner
+ * @param {string} teamCode 团队编号
+ */
+export function removeDeputyOwner(teamCode) {
+    return request.delete(`/teams/${teamCode}/deputy-owner`);
+}
