@@ -63,6 +63,13 @@ def update_task(task_id):
     
     if data.get('team_id') is not None:
         return jsonify({'error': '不可通过此接口将个人任务转移至团队'}), HTTP_BAD_REQUEST
+    
+    # 检查状态变更
+    if data.get('status') == 'done':
+        can_complete, message = TaskService.can_complete_task(task_id, user_id, is_personal=True)
+        if not can_complete:
+            return jsonify({'error': message}), HTTP_BAD_REQUEST
+    
     try:
         updated_task = TaskService.update_task(task_id, user_id, data, is_personal=True)
         return jsonify(updated_task.to_dict()), HTTP_OK
@@ -77,14 +84,19 @@ def update_task(task_id):
 @jwt_required()
 def delete_task(task_id):
     user_id = int(get_jwt_identity())
+    data = request.get_json() or {}
+    cascade = data.get('cascade', False)
     
     try:
-        TaskService.delete_task(task_id, user_id, is_personal=True)
-        return jsonify({'message': '删除成功'}), HTTP_OK
+        result = TaskService.delete_task_with_dependencies(task_id, user_id, is_personal=True, cascade=cascade)
+        return jsonify(result), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except ValueError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+
 @tasks_bp.route('', methods=['GET'])
 @jwt_required()
 def get_tasks():
@@ -147,3 +159,39 @@ def get_task_stats():
         "overdue": overdue_count,
         "total": Task.query.filter(my_tasks_filter).count()
     }), HTTP_OK
+
+@tasks_bp.route('/<int:task_id>/dependencies', methods=['GET'])
+@jwt_required()
+def get_task_dependencies(task_id):
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
+        return jsonify(task.get_dependency_tree()), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+
+@tasks_bp.route('/<int:task_id>/dependencies/<int:depends_on_id>', methods=['POST'])
+@jwt_required()
+def add_dependency(task_id, depends_on_id):
+    user_id = int(get_jwt_identity())
+    try:
+        TaskService.add_task_dependency(task_id, depends_on_id, user_id, is_personal=True)
+        return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
+    except (PermissionError, ValueError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+
+@tasks_bp.route('/<int:task_id>/dependencies/<int:depends_on_id>', methods=['DELETE'])
+@jwt_required()
+def remove_dependency(task_id, depends_on_id):
+    user_id = int(get_jwt_identity())
+    try:
+        TaskService.remove_task_dependency(task_id, depends_on_id, user_id, is_personal=True)
+        return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
+    except (PermissionError, ValueError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
