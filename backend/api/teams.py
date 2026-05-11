@@ -6,6 +6,7 @@ from db.models import User, Team, TeamMember, Task, TeamRole
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_
 from services.tag_service import TagService
+from services.task_service import TaskService
 from utils.constants import (
     HTTP_OK,
     HTTP_CREATED,
@@ -375,59 +376,49 @@ def transfer_ownership(team_code):
 @teams_bp.route('/<team_code>/members/<int:user_id>', methods=['DELETE'])
 @jwt_required()
 def remove_team_member(team_code, user_id):
-    """Owner移除团队成员"""
     current_user_id = _current_user_id()
-
     team, _, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
     if error:
         return _error(error, HTTP_FORBIDDEN)
-
+    
     if user_id == current_user_id:
-        return _error('Cannot remove yourself from the team', HTTP_BAD_REQUEST)
-
-    team_member = TeamMember.query.filter_by(team_id=team.id, user_id=user_id).first()
+        return _error('不能移出自己', HTTP_BAD_REQUEST)
+    
+    team_member = TeamMember.query.filter_by(team_id=team.id, user_id=user_id, is_active=True).first()
     if not team_member:
-        return _error('User is not a member of this team', HTTP_NOT_FOUND)
-
+        return _error('用户不是团队成员', HTTP_NOT_FOUND)
+    
     if team_member.role == TeamRole.OWNER.value:
-        return _error('Cannot remove team owner', HTTP_BAD_REQUEST)
-
-    try:
-        Task.query.filter_by(team_id=team.id, assignee_id=user_id).update({'assignee_id': None})
-        db.session.delete(team_member)
-        db.session.commit()
-
-        return jsonify({'message': 'Member removed successfully'}), HTTP_OK
-
-    except Exception:
-        db.session.rollback()
-        return _error('Failed to remove member', HTTP_SERVER_ERROR)
-
+        return _error('不能移出团队所有者', HTTP_BAD_REQUEST)
+    
+    # 处理任务转交
+    task_handling = TaskService.handle_member_leave_team(team.id, user_id)
+    
+    team_member.is_active = False
+    team_member.left_at = datetime.utcnow()
+    db.session.commit()
+    
+    return jsonify({'message': '成员已移除', 'task_handling': task_handling}), HTTP_OK
 
 # 7. 退出团队（成员主动退出）
 @teams_bp.route('/<team_code>/leave', methods=['POST'])
 @jwt_required()
 def leave_team(team_code):
-    """成员主动退出团队"""
     current_user_id = _current_user_id()
-
     team, team_member, error = _get_team_from_code(team_code, current_user_id)
     if error:
         return _error(error, HTTP_FORBIDDEN if team else HTTP_NOT_FOUND)
-
+    
     if team_member.role == TeamRole.OWNER.value:
-        return _error('Owner cannot leave. Transfer ownership or delete team first', HTTP_BAD_REQUEST)
-
-    try:
-        Task.query.filter_by(team_id=team.id, assignee_id=current_user_id).update({'assignee_id': None})
-        db.session.delete(team_member)
-        db.session.commit()
-        return jsonify({'message': 'Left team successfully'}), HTTP_OK
-
-    except Exception:
-        db.session.rollback()
-        return _error('Failed to leave team', HTTP_SERVER_ERROR)
-
+        return _error('Owner 不能直接退出，请使用转让接口', HTTP_BAD_REQUEST)
+    
+    task_handling = TaskService.handle_member_leave_team(team.id, current_user_id)
+    
+    team_member.is_active = False
+    team_member.left_at = datetime.utcnow()
+    db.session.commit()
+    
+    return jsonify({'message': '已退出团队', 'task_handling': task_handling}), HTTP_OK
 
 # 8. 删除团队（只有Owner可以）
 @teams_bp.route('/<team_code>', methods=['DELETE'])
@@ -555,7 +546,7 @@ def delete_team_tag_route(team_code, tag_id):
     except ValueError as e:
         return _error(str(e), HTTP_BAD_REQUEST)
 
-# 在 teams.py 中替换 owner_leave_with_transfer 和相关选举函数
+
 
 @teams_bp.route('/<team_code>/leave-with-transfer', methods=['POST'])
 @jwt_required()
@@ -747,3 +738,20 @@ def remove_deputy_owner(team_code):
     db.session.commit()
     
     return jsonify({'message': '副 Owner 已移除'}), HTTP_OK
+
+# 新增解散团队接口
+@teams_bp.route('/<team_code>/dissolve', methods=['DELETE'])
+@jwt_required()
+def dissolve_team(team_code):
+    current_user_id = _current_user_id()
+    team, _, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
+    if error:
+        return _error(error, HTTP_FORBIDDEN)
+    
+    task_conversion = TaskService.handle_team_dissolution(team.id, current_user_id)
+    
+    team.is_active = False
+    TeamMember.query.filter_by(team_id=team.id, is_active=True).update({'is_active': False, 'left_at': datetime.utcnow()})
+    db.session.commit()
+    
+    return jsonify({'message': '团队已解散', 'task_conversion': task_conversion}), HTTP_OK
