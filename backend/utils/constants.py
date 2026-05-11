@@ -45,3 +45,11 @@ class TaskPriority:
     MEDIUM = 'medium'
     HIGH = 'high'
     ALL = [LOW, MEDIUM, HIGH]
+
+SPECIAL_TAGS = {
+    'ORPHAN_DEPENDENCY': '失前置',
+    'PENDING_REASSIGN': '待分配',
+    'DISSOLVED_TEAM': '解散团队任务'
+}
+
+
