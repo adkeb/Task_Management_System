@@ -417,3 +417,191 @@ class TaskService:
 
         result = TaskService._get_tasks_filtered(filters)
         return result
+    
+    # ==================== 依赖管理方法 ====================
+
+    @staticmethod
+    def add_task_dependency(task_id, depends_on_id, user_id, route_team_id=None, is_personal=False):
+        """添加前置依赖"""
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
+        depends_on = TaskService.get_task_by_id(depends_on_id, user_id, is_personal, route_team_id)
+        
+        # 验证依赖范围
+        if task.team_id is None and depends_on.team_id is not None:
+            raise ValueError("个人任务不能依赖团队任务")
+        if task.team_id is not None and depends_on.team_id != task.team_id:
+            raise ValueError("团队任务只能依赖同一团队的任务")
+        if task.team_id is None and depends_on.user_id != user_id:
+            raise ValueError("个人任务只能依赖自己的其他任务")
+        if task.id == depends_on.id:
+            raise ValueError("任务不能依赖自身")
+        
+        # 检查循环依赖
+        if TaskService._check_circular_dependency(task_id, depends_on_id):
+            raise ValueError("添加此依赖将导致循环依赖")
+        
+        task.dependencies.append(depends_on)
+        db.session.commit()
+        return True
+
+    @staticmethod
+    def remove_task_dependency(task_id, depends_on_id, user_id, route_team_id=None, is_personal=False):
+        """移除前置依赖"""
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
+        depends_on = TaskService.get_task_by_id(depends_on_id, user_id, is_personal, route_team_id)
+        
+        if depends_on in task.dependencies:
+            task.dependencies.remove(depends_on)
+            db.session.commit()
+        else:
+            raise ValueError("依赖关系不存在")
+        return True
+
+    @staticmethod
+    def _check_circular_dependency(task_id, depends_on_id):
+        """检查循环依赖"""
+        visited = set()
+        queue = [depends_on_id]
+        
+        while queue:
+            current_id = queue.pop(0)
+            if current_id == task_id:
+                return True
+            if current_id in visited:
+                continue
+            visited.add(current_id)
+            current_task = db.session.get(Task, current_id)
+            if current_task:
+                for dep in current_task.dependencies:
+                    if dep.id not in visited:
+                        queue.append(dep.id)
+        return False
+
+    @staticmethod
+    def can_complete_task(task_id, user_id, route_team_id=None, is_personal=False):
+        """检查任务是否可以完成"""
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
+        incomplete_count = task.dependencies.filter(Task.status != 'done').count()
+        
+        if incomplete_count > 0:
+            return False, f"存在 {incomplete_count} 个未完成的前置任务"
+        return True, "可以完成"
+
+    # ==================== 删除任务处理 ====================
+
+    @staticmethod
+    def _get_or_create_special_tag(user_id, team_id, tag_name, tag_color="#9e9e9e"):
+        """获取或创建特殊标签"""
+        if team_id:
+            tag = Tag.query.filter_by(team_id=team_id, name=tag_name).first()
+        else:
+            tag = Tag.query.filter_by(user_id=user_id, name=tag_name).first()
+        
+        if not tag:
+            tag = Tag(name=tag_name, color=tag_color, user_id=user_id if not team_id else None, team_id=team_id if team_id else None)
+            db.session.add(tag)
+            db.session.flush()
+        return tag
+
+    @staticmethod
+    def delete_task_with_dependencies(task_id, user_id, is_personal=False, route_team_id=None, cascade=False):
+        """删除任务（支持级联）"""
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
+        
+        # 权限检查
+        if task.team_id:
+            role = get_user_role_in_team(user_id, task.team_id)
+            if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
+                raise PermissionError("只有团队拥有者或管理员可以删除任务")
+        else:
+            if task.user_id != user_id:
+                raise PermissionError("无权删除他人的个人任务")
+        
+        if cascade:
+            # 级联删除
+            deleted_ids = TaskService._cascade_delete(task)
+            db.session.commit()
+            return {'mode': 'cascade', 'deleted_task_ids': deleted_ids, 'count': len(deleted_ids)}
+        else:
+            # 非级联删除
+            result = TaskService._non_cascade_delete(task, user_id)
+            db.session.commit()
+            return result
+
+    @staticmethod
+    def _cascade_delete(task, visited=None):
+        """递归级联删除"""
+        if visited is None:
+            visited = set()
+        if task.id in visited:
+            return []
+        visited.add(task.id)
+        deleted = [task.id]
+        for succ in list(task.dependent_tasks.all()):
+            deleted.extend(TaskService._cascade_delete(succ, visited))
+        db.session.delete(task)
+        return deleted
+
+    @staticmethod
+    def _non_cascade_delete(task, user_id):
+        """非级联删除：后置任务打标签，继承前置任务"""
+        predecessors = list(task.dependencies.all())
+        successors = list(task.dependent_tasks.all())
+        
+        orphan_tag = TaskService._get_or_create_special_tag(user_id, task.team_id, '失前置', "#ff9800")
+        
+        for succ in successors:
+            succ.tag_id = orphan_tag.id
+            for pred in predecessors:
+                if pred.id != succ.id:
+                    existing = db.session.query(task_dependencies).filter(
+                        task_dependencies.c.task_id == succ.id,
+                        task_dependencies.c.depends_on_id == pred.id
+                    ).first()
+                    if not existing and not TaskService._check_circular_dependency(succ.id, pred.id):
+                        succ.dependencies.append(pred)
+            db.session.add(succ)
+        
+        db.session.delete(task)
+        return {'deleted_task_id': task.id, 'affected_tasks': [s.id for s in successors]}
+
+    # ==================== 成员离开处理 ====================
+
+    @staticmethod
+    def handle_member_leave_team(team_id, user_id, is_owner_leaving=False):
+        """成员离开时的任务转交"""
+        team = db.session.get(Team, team_id)
+        if not team:
+            raise NotFoundError("团队不存在")
+        
+        owner_id = team.owner_id
+        assigned_tasks = Task.query.filter(Task.team_id == team_id, Task.assignee_id == user_id, Task.status != 'done').all()
+        
+        pending_tag = TaskService._get_or_create_special_tag(owner_id, team_id, '待分配', "#f44336")
+        
+        reassigned = []
+        for task in assigned_tasks:
+            task.assignee_id = owner_id
+            task.tag_id = pending_tag.id
+            task.pending_reassign = True
+            reassigned.append(task.id)
+        
+        db.session.commit()
+        return {'reassigned_tasks': reassigned, 'count': len(reassigned)}
+
+    # ==================== 团队解散处理 ====================
+
+    @staticmethod
+    def handle_team_dissolution(team_id, owner_id):
+        """团队解散：任务转为个人任务"""
+        team_tasks = Task.query.filter_by(team_id=team_id).all()
+        dissolved_tag = TaskService._get_or_create_special_tag(owner_id, None, '解散团队任务', "#795548")
+        
+        converted = []
+        for task in team_tasks:
+            task.team_id = None
+            task.tag_id = dissolved_tag.id
+            converted.append(task.id)
+        
+        db.session.commit()
+        return {'converted_tasks': converted, 'count': len(converted)}
