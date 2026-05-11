@@ -6,6 +6,13 @@ from .database import db
 from .test_data import INITIAL_TAGS, INITIAL_TEAM_TAGS
 from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR, DEFAULT_STATUS, DEFAULT_PRIORITY
 
+task_dependencies = db.Table(
+    'task_dependencies',
+    db.Column('task_id', db.Integer, db.ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True),
+    db.Column('depends_on_id', db.Integer, db.ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True),
+    db.CheckConstraint('task_id != depends_on_id', name='no_self_dependency')
+)
+
 class User(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
@@ -59,7 +66,7 @@ class Team(db.Model):
     name = db.Column(db.String(64), nullable=False)
     description = db.Column(db.String(255), default='')
     owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    deputy_owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)  # 新增：副 Owner
+    deputy_owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)  # 副 Owner
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     is_active = db.Column(db.Boolean, default=True)
     
@@ -139,6 +146,16 @@ class Task(db.Model):
             'team_code': self.team.code if self.team else None,
             'team_name': self.team.name if self.team else None,
         }
+    pending_reassign = db.Column(db.Boolean, default=False)
+
+    dependencies = db.relationship(
+        'Task',
+        secondary=task_dependencies,
+        primaryjoin=id == task_dependencies.c.task_id,
+        secondaryjoin=id == task_dependencies.c.depends_on_id,
+        backref=db.backref('dependent_tasks', lazy='dynamic'),
+        lazy='dynamic'
+    )
     
 class Tag(db.Model):
     __tablename__ = 'tags'
