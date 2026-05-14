@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, ArrowUpCircle, ArrowDownCircle, ChevronDown, Trash2, Tag, X } from 'lucide-react';
+import { 
+    ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, 
+    ArrowUpCircle, ArrowDownCircle, ChevronDown, Trash2, Tag, X, 
+    Star, Crown, LogOut, AlertTriangle 
+} from 'lucide-react';
 import PageTransition from '../components/PageTransition';
 import {
     getTeamDetail,
@@ -12,12 +16,26 @@ import {
     updateTeamTask,
     deleteTeamTask,
     deleteTeam,
-    createTeamTagApi,
-    deleteTeamTagApi
+    dissolveTeam,
+    leaveTeam,
+    removeTeamMember,
+    ownerLeaveWithTransfer,
+    getDeputyOwner,
+    setDeputyOwner,
+    removeDeputyOwner,
+    getTeamTaskDependencies,
+    addTeamTaskDependency,
+    removeTeamTaskDependency,
+    checkTeamTaskCircularDependency
 } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
+import PageTransition from '../components/PageTransition';
+import DependencyManager from '../components/DependencyManager';
+import OwnerTransferModal from '../components/OwnerTransferModal';
+import TaskDeleteConfirm from '../components/TaskDeleteConfirm';
+import { SPECIAL_TAGS } from '../constants';
 
 const RoleBadge = ({ role }) => {
     switch (role?.toLowerCase()) {
@@ -36,7 +54,7 @@ const TeamSpacePage = () => {
     const { teamId } = useParams();
     const navigate = useNavigate();
 
-    const [activeTab, setActiveTab] = useState('tasks'); // 'tasks' or 'members'
+    const [activeTab, setActiveTab] = useState('tasks');
 
     // User Context
     const [currentUser, setCurrentUser] = useState(null);
@@ -46,8 +64,8 @@ const TeamSpacePage = () => {
     const [members, setMembers] = useState([]);
     const [tasks, setTasks] = useState([]);
     const [taskTags, setTaskTags] = useState([]);
+    const [deputyOwner, setDeputyOwner] = useState(null);
 
-    // 与个人任务页同构的查询参数
     const [queryConfig, setQueryConfig] = useState({
         tag_id: null,
         sort_by: 'created_at',
@@ -59,11 +77,10 @@ const TeamSpacePage = () => {
 
     const currentUserRole = members.find(m => m.id === currentUser?.id)?.role?.toLowerCase() || 'member';
 
-
     // Load state
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [pageNotice, setPageNotice] = useState(null); // { type: 'error'|'success'|'info', text: string }
+    const [pageNotice, setPageNotice] = useState(null);
 
     // Add Member State
     const [isAddingMember, setIsAddingMember] = useState(false);
@@ -74,7 +91,7 @@ const TeamSpacePage = () => {
     // Task Modal State
     const [taskModalConfig, setTaskModalConfig] = useState({
         isOpen: false,
-        mode: 'view', // 'create', 'view', 'edit'
+        mode: 'view',
         taskData: null
     });
 
@@ -83,8 +100,202 @@ const TeamSpacePage = () => {
     const [newTagData, setNewTagData] = useState({ name: '', color: '#10b981' });
     const [isCreatingTag, setIsCreatingTag] = useState(false);
 
+    // Dependency Management State
+    const [dependencyModalTask, setDependencyModalTask] = useState(null);
+    const [showDependencyManager, setShowDependencyManager] = useState(false);
+    const [taskDependencies, setTaskDependencies] = useState({ predecessors: [], successors: [] });
+
+    // Owner Transfer State
+    const [showOwnerTransferModal, setShowOwnerTransferModal] = useState(false);
+    
+    // Deputy Owner State
+    const [showDeputyModal, setShowDeputyModal] = useState(false);
+    const [selectedDeputy, setSelectedDeputy] = useState('');
+    
+    // Delete Confirmation
+    const [deleteConfirmTask, setDeleteConfirmTask] = useState(null);
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    
+    // Member Remove Confirmation
+    const [memberToRemove, setMemberToRemove] = useState(null);
+
     const canManageTeamTasks = currentUserRole === 'admin' || currentUserRole === 'owner';
 
+    // ==================== 依赖管理函数 ====================
+    
+    const loadDependencies = async (taskId) => {
+        try {
+            const deps = await getTeamTaskDependencies(teamId, taskId);
+            setTaskDependencies(deps);
+            return deps;
+        } catch (err) {
+            console.error('加载依赖失败:', err);
+            return { predecessors: [], successors: [] };
+        }
+    };
+
+    const handleAddDependency = async (taskId, dependsOnId) => {
+        try {
+            const checkResult = await checkTeamTaskCircularDependency(teamId, taskId, dependsOnId);
+            if (checkResult.has_circular) {
+                setPageNotice({ type: 'error', text: '添加此依赖会导致循环依赖！' });
+                return false;
+            }
+            await addTeamTaskDependency(teamId, taskId, dependsOnId);
+            setPageNotice({ type: 'success', text: '依赖关系添加成功' });
+            await loadDependencies(taskId);
+            return true;
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '添加依赖失败' });
+            return false;
+        }
+    };
+
+    const handleRemoveDependency = async (taskId, dependsOnId) => {
+        try {
+            await removeTeamTaskDependency(teamId, taskId, dependsOnId);
+            setPageNotice({ type: 'success', text: '依赖关系已移除' });
+            await loadDependencies(taskId);
+            return true;
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '移除依赖失败' });
+            return false;
+        }
+    };
+
+    const handleManageDependencies = async (task) => {
+        setDependencyModalTask(task);
+        await loadDependencies(task.id);
+        setShowDependencyManager(true);
+    };
+
+    // ==================== 副 Owner 管理 ====================
+    
+    const loadDeputyOwner = async () => {
+        try {
+            const res = await getDeputyOwner(teamId);
+            setDeputyOwner(res.deputy_owner);
+        } catch (err) {
+            console.error('加载副 Owner 失败:', err);
+        }
+    };
+
+    const handleSetDeputyOwner = async () => {
+        if (!selectedDeputy) return;
+        try {
+            await setDeputyOwner(teamId, selectedDeputy);
+            await loadDeputyOwner();
+            setShowDeputyModal(false);
+            setSelectedDeputy('');
+            setPageNotice({ type: 'success', text: '副 Owner 设置成功' });
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '设置失败' });
+        }
+    };
+
+    const handleRemoveDeputyOwner = async () => {
+        if (!confirm('确定要移除副 Owner 吗？')) return;
+        try {
+            await removeDeputyOwner(teamId);
+            await loadDeputyOwner();
+            setPageNotice({ type: 'success', text: '副 Owner 已移除' });
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '移除失败' });
+        }
+    };
+
+    // ==================== 成员管理 ====================
+    
+    const handleUpdateRole = async (memberId, newRole) => {
+        if (currentUserRole !== 'owner') return;
+        try {
+            await updateMemberRole(teamId, memberId, { role: newRole });
+            await refreshTeamData();
+            setPageNotice({ type: 'success', text: `角色已更新为 ${newRole}` });
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.message || "修改角色失败" });
+        }
+    };
+
+    const handleRemoveMember = async (memberId, memberName) => {
+        if (!confirm(`确定要将 ${memberName} 移出团队吗？\n该成员负责的未完成任务将自动转交给 Owner，并打上"待分配"标签。`)) {
+            return;
+        }
+        try {
+            const result = await removeTeamMember(teamId, memberId);
+            setPageNotice({ 
+                type: 'success', 
+                text: `已移除成员，${result.task_handling?.pending_reassign_count || 0} 个任务已转交` 
+            });
+            await refreshTeamData();
+            await fetchTeamTasks();
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '移除成员失败' });
+        }
+        setMemberToRemove(null);
+    };
+
+    const handleLeaveTeam = async () => {
+        if (!confirm('确定要退出该团队吗？\n您负责的未完成任务将自动转交给 Owner。')) {
+            return;
+        }
+        try {
+            const result = await leaveTeam(teamId);
+            setPageNotice({ type: 'success', text: '已退出团队' });
+            navigate('/teams');
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '退出团队失败' });
+        }
+    };
+
+    // ==================== Owner 离开处理 ====================
+    
+    const handleOwnerLeave = async (successorId = null) => {
+        try {
+            const result = await ownerLeaveWithTransfer(teamId, successorId);
+            if (result.is_frozen) {
+                setPageNotice({ type: 'warning', text: result.message || '团队已无有效 Owner，团队已被冻结' });
+                navigate('/teams');
+            } else {
+                setPageNotice({ type: 'success', text: result.message || '已成功转让所有权并离开团队' });
+                navigate('/teams');
+            }
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '操作失败' });
+        }
+    };
+
+    const handleDissolveTeam = async () => {
+        if (!confirm(
+            '⚠️ 警告：解散团队后，所有团队任务将转为个人任务，\n' +
+            '并打上"解散团队任务"标签。此操作不可撤销！\n\n' +
+            '确定要解散团队吗？'
+        )) return;
+        
+        try {
+            const result = await dissolveTeam(teamId);
+            setPageNotice({ 
+                type: 'success', 
+                text: `团队已解散，${result.task_conversion?.count || 0} 个任务已转为个人任务` 
+            });
+            navigate('/teams');
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '解散团队失败' });
+        }
+    };
+
+    const handleDeleteTeam = async () => {
+        if (!confirm('确定要永久删除此团队吗？此操作将删除团队中的所有数据和成员，且不可恢复。')) return;
+        try {
+            await deleteTeam(teamId);
+            navigate('/teams');
+        } catch (err) {
+            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除团队失败' });
+        }
+    };
+
+    // ==================== 数据获取 ====================
+    
     const fetchTeamTasks = async (customPage = currentPage) => {
         const params = {
             page: customPage,
@@ -113,32 +324,26 @@ const TeamSpacePage = () => {
             setIsLoading(true);
             setError(null);
             try {
-                // 并发获取：团队详情、该团队任务列表、当前登录用户的资料(用于本地权限比对校验)
                 const [teamDetailRes, tasksRes, userRes] = await Promise.all([
                     getTeamDetail(teamId),
                     getTeamTasks(teamId, {
                         page: currentPage,
                         size: pageSize,
                         ...queryConfig
-                    }).catch(() => []), // 容错处理任务接口
-                    getUserProfileApi().catch(() => null) // 避免身份兜底造成误判权限
+                    }).catch(() => []),
+                    getUserProfileApi().catch(() => null)
                 ]);
 
                 setCurrentUser(userRes);
-
-                // 处理团队基本信息和成员
                 const detail = teamDetailRes?.team || teamDetailRes;
                 setTeamData(detail);
                 setMembers(detail?.members || []);
-
-                // 处理任务
                 const tasksData = tasksRes?.items || tasksRes?.tasks || (Array.isArray(tasksRes) ? tasksRes : []);
                 setTasks(tasksData);
                 setTotalPages(tasksRes?.pages || 1);
-
             } catch (err) {
                 console.error("加载团队空间失败:", err);
-                setError(err.response?.data?.message || "无法加载团队数据，请检查网络或确认所在的团队");
+                setError(err.response?.data?.message || "无法加载团队数据");
             } finally {
                 setIsLoading(false);
             }
@@ -157,6 +362,22 @@ const TeamSpacePage = () => {
         loadTags();
     }, [teamId, currentPage, pageSize, queryConfig]);
 
+    useEffect(() => {
+        if (teamId && currentUserRole === 'owner') {
+            loadDeputyOwner();
+        }
+    }, [teamId, currentUserRole]);
+
+    useEffect(() => {
+        return () => setPageNotice(null);
+    }, [teamId]);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [queryConfig]);
+
+    // ==================== 任务操作 ====================
+    
     const handleCreateTag = async (e) => {
         e.preventDefault();
         if (!newTagData.name.trim()) return;
@@ -164,7 +385,6 @@ const TeamSpacePage = () => {
         try {
             await createTeamTagApi(teamId, newTagData);
             setNewTagData({ name: '', color: '#10b981' });
-            // 重新加载标签列表
             const tagsRes = await getTeamTaskTags(teamId);
             setTaskTags(tagsRes || []);
             setPageNotice({ type: 'success', text: '团队标签创建成功' });
@@ -176,7 +396,7 @@ const TeamSpacePage = () => {
     };
 
     const handleDeleteTag = async (tagId) => {
-        if (!window.confirm('确定要删除此团队标签吗？相关任务将变为“无标签”。')) return;
+        if (!window.confirm('确定要删除此团队标签吗？相关任务将变为"无标签"。')) return;
         try {
             await deleteTeamTagApi(teamId, tagId);
             const tagsRes = await getTeamTaskTags(teamId);
@@ -187,32 +407,11 @@ const TeamSpacePage = () => {
         }
     };
 
-    // Clear page notice on route change or team switch
-    useEffect(() => {
-        return () => setPageNotice(null);
-    }, [teamId]);
-
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [queryConfig]);
-
-    // Role Management Action Handler
-    const handleUpdateRole = async (memberId, newRole) => {
-        if (currentUserRole !== 'owner') return; // Guard clause
-        try {
-            await updateMemberRole(teamId, memberId, { role: newRole });
-            await refreshTeamData();
-        } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.message || "修改角色失败" });
-        }
-    };
-
     const handleAddMember = async (e) => {
         e.preventDefault();
         const username = newMemberUsername.trim();
         if (!username) return;
 
-        // 本地校验：不能添加自己、不能添加已存在的成员
         if (currentUser && username === currentUser.username) {
             setInviteError('你已有此团队身份，无法将自己添加为成员');
             return;
@@ -230,6 +429,7 @@ const TeamSpacePage = () => {
             setNewMemberUsername('');
             setIsAddingMember(false);
             await refreshTeamData();
+            setPageNotice({ type: 'success', text: '成员添加成功' });
         } catch (err) {
             const serverMsg = err?.response?.data?.message || err?.data?.error || err?.message || '';
             let friendly = '添加成员失败，请稍后重试';
@@ -237,7 +437,6 @@ const TeamSpacePage = () => {
             else if (/已存在|already exists|already/i.test(serverMsg)) friendly = '该成员已在团队中，无需重复添加';
             else if (/自己|cannot add yourself|不能添加自己/i.test(serverMsg)) friendly = '不能将自己添加为成员';
             else if (serverMsg) friendly = serverMsg;
-
             setInviteError(friendly);
         } finally {
             setIsSubmitting(false);
@@ -251,19 +450,16 @@ const TeamSpacePage = () => {
         const isCreateMode = taskModalConfig.mode === 'create';
         const isEditMode = taskModalConfig.mode === 'edit';
 
-        // Guard Code: 创建任务仅 Owner/Admin
         if (isCreateMode && !canManageTeamTasks) {
             setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可创建团队任务' });
             return;
         }
 
-        // Guard Code: 编辑任务允许 Owner/Admin 全量编辑，Member 仅更新状态
         if (isEditMode && !canManageTeamTasks && currentUserRole !== 'member') {
             setPageNotice({ type: 'error', text: '无权限：当前角色不可编辑团队任务' });
             return;
         }
 
-        // Task-level Guard: Member 仅可更新分配给自己的任务状态
         if (isEditMode && currentUserRole === 'member') {
             if (!currentUser?.id) {
                 setPageNotice({ type: 'error', text: '无法确认当前身份，请刷新页面后重试' });
@@ -277,7 +473,6 @@ const TeamSpacePage = () => {
 
         if (isCreateMode && !taskToSubmit.title?.trim()) return;
 
-        const taskId = taskToSubmit.id;
         const submitData = (isEditMode && !canManageTeamTasks)
             ? { status: taskToSubmit.status }
             : {
@@ -291,48 +486,53 @@ const TeamSpacePage = () => {
             } else if (taskModalConfig.mode === 'edit') {
                 await updateTeamTask(
                     teamId,
-                    taskId,
+                    taskToSubmit.id,
                     submitData,
                     currentUserRole === 'member' ? { member_scope: 'self_assigned' } : {}
                 );
             }
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
             await fetchTeamTasks();
+            setPageNotice({ type: 'success', text: '任务保存成功' });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.data?.error || err.response?.data?.message || '保存任务失败，请检查网络' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.response?.data?.message || '保存任务失败' });
         }
     };
 
-    const handleTaskDelete = async (taskId) => {
-        if (!taskId) return;
-
-        // Guard Code: 团队任务删除仅允许 Owner/Admin
+    const handleTaskDelete = async (taskId, cascade = false) => {
         if (!canManageTeamTasks) {
             setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可删除团队任务' });
             return;
         }
 
-        const confirmed = window.confirm('确认要删除该团队任务吗？此操作不可撤销。');
-        if (!confirmed) return;
-
         try {
-            await deleteTeamTask(teamId, taskId);
+            await deleteTeamTask(teamId, taskId, cascade);
             setTaskModalConfig(prev => ({ ...prev, isOpen: false }));
             await fetchTeamTasks();
+            setPageNotice({ type: 'success', text: cascade ? '已级联删除依赖链上的所有任务' : '任务已删除' });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除任务失败，请稍后重试' });
+            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除任务失败' });
         }
     };
 
-    const handleDeleteTeam = async () => {
-        if (currentUserRole !== 'owner') return;
-        if (!confirm('确定要删除此团队吗？此操作将删除团队中的所有数据和成员，且不可恢复。')) return;
-        try {
-            await deleteTeam(teamId);
-            navigate('/teams');
-        } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除团队失败' });
-        }
+    // ==================== 渲染函数 ====================
+    
+    const renderPageNotice = () => {
+        if (!pageNotice) return null;
+        const base = 'rounded-lg p-3 mb-4 text-sm flex justify-between items-start';
+        const styles = pageNotice.type === 'success'
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+            : pageNotice.type === 'info'
+                ? 'bg-blue-50 text-blue-700 border border-blue-100'
+                : pageNotice.type === 'warning'
+                    ? 'bg-orange-50 text-orange-700 border border-orange-100'
+                    : 'bg-red-50 text-red-700 border border-red-100';
+        return (
+            <div className={`${base} ${styles}`}>
+                <div className="flex-1">{pageNotice.text}</div>
+                <button onClick={() => setPageNotice(null)} className="ml-4 text-gray-500 hover:text-gray-700">✕</button>
+            </div>
+        );
     };
 
     const renderMembersTab = () => (
@@ -342,7 +542,6 @@ const TeamSpacePage = () => {
                     <h3 className="text-xl font-bold text-gray-800">团队成员</h3>
                     <p className="text-sm text-gray-500 mt-1">管理团队内的所有人员与权限分配</p>
                 </div>
-                {/* 仅 Owner 可邀请新成员 */}
                 {currentUserRole === 'owner' && (
                     <button
                         onClick={() => setIsAddingMember(true)}
@@ -353,6 +552,25 @@ const TeamSpacePage = () => {
                     </button>
                 )}
             </div>
+
+            {/* 副 Owner 信息栏 */}
+            {deputyOwner && currentUserRole === 'owner' && (
+                <div className="mb-4 p-3 bg-amber-50 rounded-xl border border-amber-200 flex justify-between items-center">
+                    <div className="flex items-center gap-2">
+                        <Star size={16} className="text-amber-600" />
+                        <span className="text-sm text-amber-700">
+                            副 Owner：<span className="font-bold">{deputyOwner.nickname || deputyOwner.username}</span>
+                        </span>
+                    </div>
+                    <button
+                        onClick={handleRemoveDeputyOwner}
+                        className="text-xs text-red-500 hover:text-red-600 flex items-center gap-1"
+                    >
+                        <X size={12} />
+                        移除
+                    </button>
+                </div>
+            )}
 
             <div className="overflow-hidden border border-gray-100 rounded-xl">
                 <table className="min-w-full divide-y divide-gray-200 text-left">
@@ -372,7 +590,14 @@ const TeamSpacePage = () => {
                                             {member.username?.charAt(0).toUpperCase() || <User size={20} />}
                                         </div>
                                         <div className="ml-4">
-                                            <div className="text-sm font-bold text-gray-800">{member.nickname || member.username}</div>
+                                            <div className="flex items-center gap-2">
+                                                <div className="text-sm font-bold text-gray-800">{member.nickname || member.username}</div>
+                                                {deputyOwner?.id === member.id && (
+                                                    <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full flex items-center gap-0.5">
+                                                        <Star size={10} /> 副 Owner
+                                                    </span>
+                                                )}
+                                            </div>
                                             <div className="text-xs text-gray-500 font-mono">@{member.username}</div>
                                         </div>
                                     </div>
@@ -384,30 +609,64 @@ const TeamSpacePage = () => {
                                     {currentUserRole === 'owner' ? (
                                         member.id !== currentUser?.id ? (
                                             <div className="flex justify-end space-x-2">
+                                                {/* 副 Owner 设置按钮 */}
+                                                <button
+                                                    onClick={() => {
+                                                        setSelectedDeputy(member.id);
+                                                        setShowDeputyModal(true);
+                                                    }}
+                                                    className={`p-1.5 rounded-md transition-colors ${
+                                                        deputyOwner?.id === member.id
+                                                            ? 'text-amber-600 bg-amber-50'
+                                                            : 'text-gray-400 hover:text-amber-600 hover:bg-amber-50'
+                                                    }`}
+                                                    title={deputyOwner?.id === member.id ? '当前副 Owner' : '设为副 Owner'}
+                                                >
+                                                    <Star size={14} />
+                                                </button>
+                                                
+                                                {/* 角色升降级 */}
                                                 {member.role?.toLowerCase() === 'admin' ? (
                                                     <button
-                                                        onClick={() => handleUpdateRole(member.id, 'Member')}
+                                                        onClick={() => handleUpdateRole(member.id, 'member')}
                                                         className="flex items-center text-orange-500 hover:bg-orange-50 px-2 py-1 rounded-md transition-colors"
                                                         title="降级为普通成员"
                                                     >
                                                         <ArrowDownCircle size={16} className="mr-1" />
                                                         设为成员
                                                     </button>
-                                                ) : (
+                                                ) : member.role?.toLowerCase() === 'member' ? (
                                                     <button
-                                                        onClick={() => handleUpdateRole(member.id, 'Admin')}
+                                                        onClick={() => handleUpdateRole(member.id, 'admin')}
                                                         className="flex items-center text-blue-600 hover:bg-blue-50 px-2 py-1 rounded-md transition-colors"
                                                         title="提升为管理员"
                                                     >
                                                         <ArrowUpCircle size={16} className="mr-1" />
                                                         设为管理
                                                     </button>
-                                                )}
-                                                {/* 未来可补充 Kick 按钮移除成员逻辑 */}
+                                                ) : null}
+                                                
+                                                {/* 移除成员按钮 */}
+                                                <button
+                                                    onClick={() => setMemberToRemove(member)}
+                                                    className="flex items-center text-red-500 hover:bg-red-50 px-2 py-1 rounded-md transition-colors"
+                                                    title="移出团队"
+                                                >
+                                                    <X size={16} className="mr-1" />
+                                                    移出
+                                                </button>
                                             </div>
                                         ) : (
                                             <span className="text-gray-400 text-xs italic">— 本人 —</span>
                                         )
+                                    ) : currentUserRole !== 'owner' && member.id === currentUser?.id ? (
+                                        <button
+                                            onClick={handleLeaveTeam}
+                                            className="flex items-center text-red-500 hover:bg-red-50 px-2 py-1 rounded-md transition-colors"
+                                        >
+                                            <LogOut size={16} className="mr-1" />
+                                            退出团队
+                                        </button>
                                     ) : (
                                         <span className="text-gray-400 text-xs italic">仅拥有者可用</span>
                                     )}
@@ -426,22 +685,6 @@ const TeamSpacePage = () => {
         </div>
     );
 
-    const renderPageNotice = () => {
-        if (!pageNotice) return null;
-        const base = 'rounded-lg p-3 mb-4 text-sm flex justify-between items-start';
-        const styles = pageNotice.type === 'success'
-            ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-            : pageNotice.type === 'info'
-                ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                : 'bg-red-50 text-red-700 border border-red-100';
-        return (
-            <div className={`${base} ${styles}`}>
-                <div className="flex-1">{pageNotice.text}</div>
-                <button onClick={() => setPageNotice(null)} className="ml-4 text-gray-500 hover:text-gray-700">✕</button>
-            </div>
-        );
-    };
-
     const renderTasksTab = () => (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 min-h-[400px]">
             <div className="flex justify-between items-center mb-6">
@@ -449,46 +692,46 @@ const TeamSpacePage = () => {
                     <h3 className="text-xl font-bold text-gray-800">团队任务看板</h3>
                     <p className="text-sm text-gray-500 mt-1">查看与管理团队内的共享流转任务</p>
                 </div>
-                {(currentUserRole === 'admin' || currentUserRole === 'owner') && (
-                    <button
-                        onClick={() => {
-                            setTaskModalConfig({
-                                isOpen: true,
-                                mode: 'create',
-                                taskData: { title: '', description: '', status: 'pending', priority: 'medium', deadline: '' }
-                            });
-                        }}
-                        className="flex items-center px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700 transition-colors shadow-sm"
-                    >
-                        <Plus size={18} className="mr-1" />
-                        创建任务
-                    </button>
-                )}
-                {currentUserRole === 'owner' && (
-                    <button
-                        onClick={() => setIsManagingTags(true)}
-                        className="flex items-center px-4 py-2 bg-white text-emerald-600 border border-emerald-600 rounded-lg font-bold hover:bg-emerald-50 transition-colors shadow-sm ml-2"
-                    >
-                        <Tag size={18} className="mr-1" />
-                        管理标签
-                    </button>
-                )}
+                <div className="flex gap-2">
+                    {currentUserRole === 'owner' && (
+                        <button
+                            onClick={() => setIsManagingTags(true)}
+                            className="flex items-center px-4 py-2 bg-white text-emerald-600 border border-emerald-600 rounded-lg font-bold hover:bg-emerald-50 transition-colors shadow-sm"
+                        >
+                            <Tag size={18} className="mr-1" />
+                            管理标签
+                        </button>
+                    )}
+                    {(currentUserRole === 'admin' || currentUserRole === 'owner') && (
+                        <button
+                            onClick={() => {
+                                setTaskModalConfig({
+                                    isOpen: true,
+                                    mode: 'create',
+                                    taskData: { title: '', description: '', status: 'pending', priority: 'medium', deadline: '', tag_id: null }
+                                });
+                            }}
+                            className="flex items-center px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700 transition-colors shadow-sm"
+                        >
+                            <Plus size={18} className="mr-1" />
+                            创建任务
+                        </button>
+                    )}
+                </div>
             </div>
 
-            {/* 与个人任务页同构的过滤与排序 */}
+            {/* 过滤与排序 */}
             <div className="mb-6 space-y-4">
                 <div className="flex items-center space-x-2 overflow-x-auto pb-2">
                     <button
                         onClick={() => setQueryConfig({ ...queryConfig, tag_id: null })}
-                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${queryConfig.tag_id === null ? 'bg-emerald-600 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'
-                            }`}
+                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${queryConfig.tag_id === null ? 'bg-emerald-600 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'}`}
                     >
                         全部
                     </button>
                     <button
                         onClick={() => setQueryConfig({ ...queryConfig, tag_id: 0 })}
-                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${queryConfig.tag_id === 0 ? 'bg-gray-800 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'
-                            }`}
+                        className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${queryConfig.tag_id === 0 ? 'bg-gray-800 text-white shadow-md' : 'bg-white text-gray-600 border hover:bg-gray-50'}`}
                     >
                         无标签
                     </button>
@@ -496,8 +739,7 @@ const TeamSpacePage = () => {
                         <button
                             key={tag.id}
                             onClick={() => setQueryConfig({ ...queryConfig, tag_id: tag.id })}
-                            className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all border ${queryConfig.tag_id === tag.id ? 'shadow-md scale-105' : 'opacity-70 hover:opacity-100'
-                                }`}
+                            className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all border ${queryConfig.tag_id === tag.id ? 'shadow-md scale-105' : 'opacity-70 hover:opacity-100'}`}
                             style={{
                                 backgroundColor: queryConfig.tag_id === tag.id ? tag.color : 'white',
                                 color: queryConfig.tag_id === tag.id ? 'white' : tag.color,
@@ -553,10 +795,10 @@ const TeamSpacePage = () => {
                                     taskData: { ...task }
                                 });
                             }}
-                            isManagementMode={false} // 使用常规模式来显示悬浮操作按钮
+                            isManagementMode={false}
                             hideActions={!canManageTeamTasks}
                             isSelected={false}
-                            onSelectChange={() => { }}
+                            onSelectChange={() => {}}
                             onEditClick={() => {
                                 if (!canManageTeamTasks) {
                                     setPageNotice({ type: 'error', text: '无权限：仅 Owner/Admin 可编辑团队任务' });
@@ -568,7 +810,13 @@ const TeamSpacePage = () => {
                                     taskData: { ...task }
                                 });
                             }}
-                            onDeleteClick={handleTaskDelete}
+                            onDeleteClick={() => {
+                                setDeleteConfirmTask(task);
+                                setShowDeleteConfirm(true);
+                            }}
+                            onManageDependencies={() => handleManageDependencies(task)}
+                            canManageDependencies={canManageTeamTasks}
+                            showDependencyBadge={true}
                         />
                     ))}
                 </div>
@@ -637,26 +885,49 @@ const TeamSpacePage = () => {
                             返回我的团队
                         </button>
 
-                        <div className="flex items-center space-x-4">
-                            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white font-bold text-3xl shadow-lg">
-                                {teamData?.name ? teamData.name.charAt(0).toUpperCase() : 'T'}
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-4">
+                                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white font-bold text-3xl shadow-lg">
+                                    {teamData?.name ? teamData.name.charAt(0).toUpperCase() : 'T'}
+                                </div>
+                                <div>
+                                    <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
+                                        {teamData?.name || '未知团队'}
+                                        <span className="text-xs font-mono bg-gray-200 text-gray-600 px-2 py-1 rounded-md">ID: {teamId}</span>
+                                    </h1>
+                                    <p className="text-gray-500 mt-1">创建于: {teamData?.created_at ? new Date(teamData.created_at).toLocaleDateString() : '未知时间'}</p>
+                                </div>
                             </div>
-                            <div>
-                                <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
-                                    {teamData?.name || '未知团队'}
-                                    <span className="text-xs font-mono bg-gray-200 text-gray-600 px-2 py-1 rounded-md">ID: {teamId}</span>
-                                    {currentUserRole === 'owner' && (
-                                        <button
-                                            onClick={handleDeleteTeam}
-                                            className="ml-2 p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                            title="删除团队"
-                                        >
-                                            <Trash2 size={16} />
-                                        </button>
-                                    )}
-                                </h1>
-                                <p className="text-gray-500 mt-1">创建于: {teamData?.created_at ? new Date(teamData.created_at).toLocaleDateString() : '未知时间'}</p>
-                            </div>
+                            
+                            {/* Owner 操作按钮组 */}
+                            {currentUserRole === 'owner' && (
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => setShowOwnerTransferModal(true)}
+                                        className="flex items-center gap-1 px-3 py-1.5 text-sm bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
+                                        title="转让团队或离开"
+                                    >
+                                        <Crown size={14} />
+                                        转让/离开
+                                    </button>
+                                    <button
+                                        onClick={handleDissolveTeam}
+                                        className="flex items-center gap-1 px-3 py-1.5 text-sm bg-orange-50 text-orange-600 hover:bg-orange-100 rounded-lg transition-colors"
+                                        title="解散团队"
+                                    >
+                                        <AlertTriangle size={14} />
+                                        解散团队
+                                    </button>
+                                    <button
+                                        onClick={handleDeleteTeam}
+                                        className="flex items-center gap-1 px-3 py-1.5 text-sm bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors"
+                                        title="永久删除团队"
+                                    >
+                                        <Trash2 size={14} />
+                                        删除团队
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -763,6 +1034,58 @@ const TeamSpacePage = () => {
                 </div>
             )}
 
+            {/* 设置副 Owner 弹窗 */}
+            {showDeputyModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">
+                    <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                                <Star size={20} className="text-amber-600" />
+                                设置副 Owner
+                            </h3>
+                            <button onClick={() => setShowDeputyModal(false)} className="text-gray-400 hover:text-gray-600">
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <p className="text-sm text-gray-600 mb-4">
+                            副 Owner 将在您离开团队时自动成为新 Owner。建议选择值得信赖的成员担任。
+                        </p>
+                        <div className="mb-4">
+                            <select
+                                value={selectedDeputy}
+                                onChange={(e) => setSelectedDeputy(e.target.value)}
+                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-amber-500 outline-none"
+                            >
+                                <option value="">请选择副 Owner</option>
+                                {members
+                                    .filter(m => m.id !== currentUser?.id && m.role !== 'owner')
+                                    .map(m => (
+                                        <option key={m.id} value={m.id}>
+                                            {m.nickname || m.username} ({m.role === 'admin' ? 'Admin' : 'Member'})
+                                            {deputyOwner?.id === m.id && ' - 当前副 Owner'}
+                                        </option>
+                                    ))}
+                            </select>
+                        </div>
+                        <div className="flex justify-end gap-3">
+                            <button
+                                onClick={() => setShowDeputyModal(false)}
+                                className="px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200"
+                            >
+                                取消
+                            </button>
+                            <button
+                                onClick={handleSetDeputyOwner}
+                                disabled={!selectedDeputy}
+                                className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:bg-gray-300"
+                            >
+                                确认设置
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <TaskModal
                 isOpen={taskModalConfig.isOpen}
                 onClose={() => setTaskModalConfig(prev => ({ ...prev, isOpen: false }))}
@@ -770,13 +1093,90 @@ const TeamSpacePage = () => {
                 task={taskModalConfig.taskData}
                 setTask={(newTaskData) => setTaskModalConfig(prev => ({ ...prev, taskData: newTaskData }))}
                 onSave={handleTaskSave}
-                onDelete={() => handleTaskDelete(taskModalConfig.taskData?.id)}
-                allTags={taskTags} // 传入团队标签
+                onDelete={() => handleTaskDelete(taskModalConfig.taskData?.id, false)}
+                allTags={taskTags}
                 isTeamTask={true}
                 teamMembers={members}
                 currentUserRole={currentUserRole}
                 currentUserId={currentUser?.id}
+                dependencies={taskDependencies}
+                onManageDependencies={() => {
+                    if (taskModalConfig.taskData) {
+                        handleManageDependencies(taskModalConfig.taskData);
+                    }
+                }}
+                canManageDependencies={canManageTeamTasks}
             />
+
+            {/* 依赖管理弹窗 */}
+            {showDependencyManager && dependencyModalTask && (
+                <DependencyManager
+                    isOpen={showDependencyManager}
+                    onClose={() => setShowDependencyManager(false)}
+                    taskId={dependencyModalTask.id}
+                    taskTitle={dependencyModalTask.title}
+                    onAddDependency={(depId) => handleAddDependency(dependencyModalTask.id, depId)}
+                    onRemoveDependency={(depId) => handleRemoveDependency(dependencyModalTask.id, depId)}
+                    loadDependencies={() => loadDependencies(dependencyModalTask.id)}
+                    isTeamTask={true}
+                    teamId={teamId}
+                    currentUserId={currentUser?.id}
+                    canManage={canManageTeamTasks}
+                    availableTasks={tasks.filter(t => t.id !== dependencyModalTask.id).map(t => ({
+                        id: t.id,
+                        title: t.title,
+                        status: t.status,
+                        deadline: t.deadline
+                    }))}
+                />
+            )}
+
+            {/* Owner 转让/离开弹窗 */}
+            {showOwnerTransferModal && (
+                <OwnerTransferModal
+                    isOpen={showOwnerTransferModal}
+                    onClose={() => setShowOwnerTransferModal(false)}
+                    members={members}
+                    deputyOwnerId={deputyOwner?.id}
+                    onTransfer={(successorId) => handleOwnerLeave(successorId)}
+                    onLeaveWithoutSuccessor={() => handleOwnerLeave(null)}
+                    currentUserName={currentUser?.username}
+                    currentUserId={currentUser?.id}
+                    teamName={teamData?.name}
+                />
+            )}
+
+            {/* 级联删除确认弹窗 */}
+            {showDeleteConfirm && deleteConfirmTask && (
+                <TaskDeleteConfirm
+                    isOpen={showDeleteConfirm}
+                    onClose={() => setShowDeleteConfirm(false)}
+                    task={deleteConfirmTask}
+                    onDelete={(cascade) => {
+                        setShowDeleteConfirm(false);
+                        handleTaskDelete(deleteConfirmTask.id, cascade);
+                    }}
+                />
+            )}
+
+            {/* 成员移除确认弹窗 */}
+            {memberToRemove && (
+                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl p-6 max-w-md w-full">
+                        <h3 className="text-xl font-bold mb-4">确认移出成员</h3>
+                        <p className="text-gray-600 mb-2">
+                            确定要将 <span className="font-bold">{memberToRemove.nickname || memberToRemove.username}</span> 移出团队吗？
+                        </p>
+                        <p className="text-sm text-amber-600 bg-amber-50 p-2 rounded-lg mb-4">
+                            ⚠️ 该成员负责的未完成任务将自动转交给 Owner，并打上"待分配"标签。
+                        </p>
+                        <div className="flex justify-end gap-3">
+                            <button onClick={() => setMemberToRemove(null)} className="px-4 py-2 bg-gray-100 rounded-lg">取消</button>
+                            <button onClick={() => handleRemoveMember(memberToRemove.id, memberToRemove.username)} className="px-4 py-2 bg-red-500 text-white rounded-lg">确认移出</button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Team Tag Management Modal */}
             {isManagingTags && (
