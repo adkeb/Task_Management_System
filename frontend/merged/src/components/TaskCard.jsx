@@ -15,6 +15,9 @@ const TaskCard = ({
     onSelectChange,
     onEditClick,
     onDeleteClick
+    onManageDependencies,      
+    canManageDependencies = false,  
+    showDependencyBadge = true      
 }) => {
     const tag = task.tag || {};
     const hasTag = tag.id && tag.name && tag.color;
@@ -112,6 +115,71 @@ const TaskCard = ({
                     </div>
                 )}
             </div>
+        </div>
+    );
+    // 获取依赖数量
+    const dependencyCount = task.dependency_count || { predecessors: 0, successors: 0 };
+    const hasIncompletePredecessors = dependencyCount.predecessors > 0 && task.status !== 'done';
+
+    return (
+        <div className={`... ${hasIncompletePredecessors ? 'border-l-4 border-l-amber-400' : ''}`}>
+            {/* 在标题行添加依赖徽章 */}
+            <div className="flex justify-between items-center mb-1 md:mb-3">
+                <div className="flex items-center space-x-2 truncate">
+                    {/* ... 现有内容 ... */}
+                    
+                    {/* 依赖徽章 */}
+                    {showDependencyBadge && (dependencyCount.predecessors > 0 || dependencyCount.successors > 0) && (
+                        <div className="flex items-center gap-1 shrink-0">
+                            {dependencyCount.predecessors > 0 && (
+                                <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full">
+                                    📋 {dependencyCount.predecessors}
+                                </span>
+                            )}
+                            {dependencyCount.successors > 0 && (
+                                <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded-full">
+                                    🔗 {dependencyCount.successors}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+                {/* ... */}
+            </div>
+
+            {/* 悬浮操作条中添加依赖管理按钮 */}
+            {(!isManagementMode && !hideActions) && (
+                <div className="opacity-0 group-hover:opacity-100 transition-opacity flex space-x-1">
+                    {onManageDependencies && canManageDependencies && (
+                        <button
+                            onClick={(e) => { e.stopPropagation(); onManageDependencies(task); }}
+                            className="p-1.5 hover:bg-blue-50 rounded-lg text-blue-600 transition-colors"
+                            title="管理任务依赖"
+                        >
+                            <GitBranch size={14} />
+                        </button>
+                    )}
+                    {/* ... 编辑和删除按钮 ... */}
+                </div>
+            )}
+
+            {/* 前置任务未完成提示 */}
+            {hasIncompletePredecessors && (
+                <div className="mt-2 pt-2 border-t border-dashed border-amber-200">
+                    <p className="text-[10px] text-amber-600 flex items-center gap-1">
+                        ⚠️ 有 {dependencyCount.predecessors} 个未完成的前置任务，无法完成
+                    </p>
+                </div>
+            )}
+
+            {/* 待分配标签 */}
+            {task.pending_reassign && (
+                <div className="absolute top-2 right-2">
+                    <span className="text-[10px] px-2 py-0.5 bg-red-100 text-red-600 rounded-full">
+                        待分配
+                    </span>
+                </div>
+            )}
         </div>
     );
 };
