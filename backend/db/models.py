@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import event, UniqueConstraint
 from enum import Enum
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -122,7 +122,7 @@ class Task(db.Model):
     tag_ref = db.relationship('Tag', backref='associated_tasks')
 
     def to_dict(self):
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         # 如果有截止日期，且未完成，且当前时间已过截止日期，则判定为过期
         is_overdue = self.deadline is not None and self.status != 'done' and self.deadline < now
         return {

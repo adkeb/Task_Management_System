@@ -2,7 +2,7 @@
 import math
 from db.models import Task, TeamMember, TeamRole, Tag, Team
 from db import db
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 from sqlalchemy import case, nullslast
 
@@ -289,7 +289,7 @@ class TaskService:
         if 'assignee_id' in update_data:
             task.assignee_id = update_data['assignee_id']
 
-        task.updated_at = datetime.utcnow()
+        task.updated_at = datetime.now(timezone.utc)
         db.session.commit()
         
         return task

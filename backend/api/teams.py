@@ -419,7 +419,7 @@ def remove_team_member(team_code, user_id):
     task_handling = TaskService.handle_member_leave_team(team.id, user_id)
     
     team_member.is_active = False
-    team_member.left_at = datetime.utcnow()
+    team_member.left_at = datetime.datetime.now(datetime.timezone.utc)
     db.session.commit()
     
     return jsonify({'message': '成员已移除', 'task_handling': task_handling}), HTTP_OK
@@ -439,7 +439,7 @@ def leave_team(team_code):
     task_handling = TaskService.handle_member_leave_team(team.id, current_user_id)
     
     team_member.is_active = False
-    team_member.left_at = datetime.utcnow()
+    team_member.left_at = datetime.datetime.now(datetime.timezone.utc)
     db.session.commit()
     
     return jsonify({'message': '已退出团队', 'task_handling': task_handling}), HTTP_OK
@@ -656,7 +656,7 @@ def dissolve_team(team_code):
     task_conversion = TaskService.handle_team_dissolution(team.id, current_user_id)
     
     team.is_active = False
-    TeamMember.query.filter_by(team_id=team.id, is_active=True).update({'is_active': False, 'left_at': datetime.utcnow()})
+    TeamMember.query.filter_by(team_id=team.id, is_active=True).update({'is_active': False, 'left_at': datetime.datetime.now(datetime.timezone.utc)})
     db.session.commit()
     
     return jsonify({'message': '团队已解散', 'task_conversion': task_conversion}), HTTP_OK

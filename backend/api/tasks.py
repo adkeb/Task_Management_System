@@ -6,7 +6,7 @@ from sqlalchemy import func, or_
 # from sqlalchemy.orm import joinedload
 from services.task_service import TaskService
 from utils.exceptions import NotFoundError
-from datetime import datetime
+from datetime import datetime, timezone
 from db import db
 from db.models import Task
 from db.models import Tag
@@ -124,7 +124,7 @@ def get_tasks():
 @jwt_required()
 def get_task_stats():
     user_id = int(get_jwt_identity())
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
 
     # 属于用户的任务过滤条件
     # 条件1：用户创建的且没有归属团队的任务（个人任务）
