@@ -147,18 +147,84 @@ def get_team_tags(team_code):
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
 
-# 新增依赖管理接口（已熔断）
+# 依赖管理接口
 @teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies', methods=['GET'])
 @jwt_required()
 def get_team_task_dependencies(team_code, task_id):
-    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, route_team_id=team.id)
+        from services.dependency_service import DependencyService
+        return jsonify(DependencyService.serialize_dependency_tree(task)), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
 
 @teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies/<int:depends_on_id>', methods=['POST'])
 @jwt_required()
 def add_team_task_dependency(team_code, task_id, depends_on_id):
-    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+    user_id = int(get_jwt_identity())
+    role = get_user_role_in_team(user_id, team.id)
+    if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
+        return jsonify({'error': '需要 Admin 或 Owner 权限'}), HTTP_FORBIDDEN
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, route_team_id=team.id)
+        dep = TaskService.get_task_by_id(depends_on_id, user_id, route_team_id=team.id)
+        from services.dependency_service import DependencyService
+        DependencyService.validate_dependency_scope(task, dep)
+        DependencyService.has_circular_dependency(task.id, dep.id)
+        task.dependencies.append(dep)
+        db.session.commit()
+        return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
+    except (PermissionError, ValueError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
 @teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies/<int:depends_on_id>', methods=['DELETE'])
 @jwt_required()
 def remove_team_task_dependency(team_code, task_id, depends_on_id):
-    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+    user_id = int(get_jwt_identity())
+    role = get_user_role_in_team(user_id, team.id)
+    if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
+        return jsonify({'error': '需要 Admin 或 Owner 权限'}), HTTP_FORBIDDEN
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, route_team_id=team.id)
+        dep = TaskService.get_task_by_id(depends_on_id, user_id, route_team_id=team.id)
+        task.dependencies.remove(dep)
+        db.session.commit()
+        return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
+    except (PermissionError, ValueError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+
+@teams_tasks_bp.route('/<team_code>/tasks/dependencies/circular-check', methods=['POST'])
+@jwt_required()
+def check_team_circular(team_code):
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+    user_id = int(get_jwt_identity())
+    data = request.get_json() or {}
+    try:
+        task = TaskService.get_task_by_id(data['task_id'], user_id, route_team_id=team.id)
+        dep = TaskService.get_task_by_id(data['depends_on_id'], user_id, route_team_id=team.id)
+        from services.dependency_service import DependencyService
+        DependencyService.validate_dependency_scope(task, dep)
+        DependencyService.has_circular_dependency(task.id, dep.id)
+        return jsonify({'has_circular': False}), HTTP_OK
+    except Exception as e:
+        return jsonify({'has_circular': True, 'reason': str(e)}), HTTP_OK

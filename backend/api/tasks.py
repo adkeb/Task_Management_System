@@ -163,14 +163,62 @@ def get_task_stats():
 @tasks_bp.route('/<int:task_id>/dependencies', methods=['GET'])
 @jwt_required()
 def get_task_dependencies(task_id):
-    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
+        from services.dependency_service import DependencyService
+        return jsonify(DependencyService.serialize_dependency_tree(task)), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
 
 @tasks_bp.route('/<int:task_id>/dependencies/<int:depends_on_id>', methods=['POST'])
 @jwt_required()
 def add_dependency(task_id, depends_on_id):
-    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
+        dep = TaskService.get_task_by_id(depends_on_id, user_id, is_personal=True)
+        from services.dependency_service import DependencyService
+        DependencyService.validate_dependency_scope(task, dep)
+        DependencyService.has_circular_dependency(task.id, dep.id)
+        task.dependencies.append(dep)
+        db.session.commit()
+        return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
+    except (PermissionError, ValueError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
 @tasks_bp.route('/<int:task_id>/dependencies/<int:depends_on_id>', methods=['DELETE'])
 @jwt_required()
 def remove_dependency(task_id, depends_on_id):
-    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
+        dep = TaskService.get_task_by_id(depends_on_id, user_id, is_personal=True)
+        task.dependencies.remove(dep)
+        db.session.commit()
+        return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
+    except (PermissionError, ValueError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+
+@tasks_bp.route('/dependencies/circular-check', methods=['POST'])
+@jwt_required()
+def check_circular():
+    user_id = int(get_jwt_identity())
+    data = request.get_json() or {}
+    try:
+        task = TaskService.get_task_by_id(data['task_id'], user_id, is_personal=True)
+        dep = TaskService.get_task_by_id(data['depends_on_id'], user_id, is_personal=True)
+        from services.dependency_service import DependencyService
+        DependencyService.validate_dependency_scope(task, dep)
+        DependencyService.has_circular_dependency(task.id, dep.id)
+        return jsonify({'has_circular': False}), HTTP_OK
+    except Exception as e:
+        return jsonify({'has_circular': True, 'reason': str(e)}), HTTP_OK
