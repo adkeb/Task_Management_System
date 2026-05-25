@@ -16,7 +16,7 @@ from utils.constants import (
     TaskStatus,
     TaskPriority,
 )
-from utils.exceptions import NotFoundError
+from utils.exceptions import NotFoundError, BusinessRuleError
 from services.utils import get_user_role_in_team
 
 class TaskService:
@@ -459,23 +459,7 @@ class TaskService:
 
     @staticmethod
     def _check_circular_dependency(task_id, depends_on_id):
-        """检查循环依赖"""
-        visited = set()
-        queue = [depends_on_id]
-        
-        while queue:
-            current_id = queue.pop(0)
-            if current_id == task_id:
-                return True
-            if current_id in visited:
-                continue
-            visited.add(current_id)
-            current_task = db.session.get(Task, current_id)
-            if current_task:
-                for dep in current_task.dependencies:
-                    if dep.id not in visited:
-                        queue.append(dep.id)
-        return False
+        raise BusinessRuleError("Dependency engine temporarily frozen")
 
     @staticmethod
     def can_complete_task(task_id, user_id, route_team_id=None, is_personal=False):
@@ -505,65 +489,7 @@ class TaskService:
 
     @staticmethod
     def delete_task_with_dependencies(task_id, user_id, is_personal=False, route_team_id=None, cascade=False):
-        """删除任务（支持级联）"""
-        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
-        
-        # 权限检查
-        if task.team_id:
-            role = get_user_role_in_team(user_id, task.team_id)
-            if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
-                raise PermissionError("只有团队拥有者或管理员可以删除任务")
-        else:
-            if task.user_id != user_id:
-                raise PermissionError("无权删除他人的个人任务")
-        
-        if cascade:
-            # 级联删除
-            deleted_ids = TaskService._cascade_delete(task)
-            db.session.commit()
-            return {'mode': 'cascade', 'deleted_task_ids': deleted_ids, 'count': len(deleted_ids)}
-        else:
-            # 非级联删除
-            result = TaskService._non_cascade_delete(task, user_id)
-            db.session.commit()
-            return result
-
-    @staticmethod
-    def _cascade_delete(task, visited=None):
-        """递归级联删除"""
-        if visited is None:
-            visited = set()
-        if task.id in visited:
-            return []
-        visited.add(task.id)
-        deleted = [task.id]
-        for succ in list(task.dependent_tasks.all()):
-            deleted.extend(TaskService._cascade_delete(succ, visited))
-        db.session.delete(task)
-        return deleted
-
-    @staticmethod
-    def _non_cascade_delete(task, user_id):
-        """非级联删除：后置任务打标签，继承前置任务"""
-        predecessors = list(task.dependencies.all())
-        successors = list(task.dependent_tasks.all())
-        
-        orphan_tag = TaskService._get_or_create_special_tag(user_id, task.team_id, '失前置', "#ff9800")
-        
-        for succ in successors:
-            succ.tag_id = orphan_tag.id
-            for pred in predecessors:
-                if pred.id != succ.id:
-                    existing = db.session.query(task_dependencies).filter(
-                        task_dependencies.c.task_id == succ.id,
-                        task_dependencies.c.depends_on_id == pred.id
-                    ).first()
-                    if not existing and not TaskService._check_circular_dependency(succ.id, pred.id):
-                        succ.dependencies.append(pred)
-            db.session.add(succ)
-        
-        db.session.delete(task)
-        return {'deleted_task_id': task.id, 'affected_tasks': [s.id for s in successors]}
+        raise BusinessRuleError("Task deletion is temporarily unavailable due to dependency architecture alignment")
 
     # ==================== 成员离开处理 ====================
 
