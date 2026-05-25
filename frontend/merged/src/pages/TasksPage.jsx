@@ -32,6 +32,7 @@ const TasksPage = () => {
     const [showDeleteSuccess, setShowDeleteSuccess] = useState(false);
     const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
     const [pendingDeleteConfig, setPendingDeleteConfig] = useState({ type: null, id: null, cascade: false });
+    const [pageNotice, setPageNotice] = useState(null);
     const [modalConfig, setModalConfig] = useState({
         isOpen: false,
         mode: 'view',
@@ -82,14 +83,14 @@ const TasksPage = () => {
         try {
             const checkResult = await checkCircularDependencyApi(taskId, dependsOnId);
             if (checkResult.has_circular) {
-                alert('添加此依赖会导致循环依赖！');
+                setPageNotice({ type: 'error', text: '添加此依赖会导致循环依赖！' });
                 return false;
             }
             await addTaskDependencyApi(taskId, dependsOnId);
             await loadDependencies(taskId);
             return true;
         } catch (err) {
-            alert(err.response?.data?.error || '添加依赖失败');
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '添加依赖失败' });
             return false;
         }
     };
@@ -100,7 +101,7 @@ const TasksPage = () => {
             await loadDependencies(taskId);
             return true;
         } catch (err) {
-            alert(err.response?.data?.error || '移除依赖失败');
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '移除依赖失败' });
             return false;
         }
     };
@@ -299,7 +300,7 @@ const TasksPage = () => {
             setModalConfig(prev => ({ ...prev, isOpen: false }));
             await fetchTasks();
         } catch (err) {
-            alert(err.data?.error || '创建任务失败，请检查网络');
+            setPageNotice({ type: 'error', text: err.data?.error || '创建任务失败，请检查网络' });
         }
     };
 
@@ -340,14 +341,14 @@ const TasksPage = () => {
             }
         } catch (err) {
             console.error("删除失败", err);
-            alert(err.response?.data?.error || '删除失败');
+            setPageNotice({ type: 'error', text: err.response?.data?.error || '删除失败' });
         }
     };
 
     const handleUpdateSave = async () => {
         const selectedTask = modalConfig.taskData;
         if (!selectedTask.title || selectedTask.title.trim().length === 0) {
-            alert("任务标题不能为空！");
+            setPageNotice({ type: 'error', text: "任务标题不能为空！" });
             return;
         }
 
@@ -360,7 +361,7 @@ const TasksPage = () => {
             setTaskList(prev => prev.map(t => t.id === updated.id ? updated : t));
             setModalConfig(prev => ({ ...prev, isOpen: false }));
         } catch (err) {
-            alert("保存失败：" + (err.data?.error || "服务器错误"));
+            setPageNotice({ type: 'error', text: "保存失败：" + (err.data?.error || "服务器错误") });
         }
     };
 
@@ -378,6 +379,19 @@ const TasksPage = () => {
         }
     };
 
+    const renderPageNotice = () => {
+        if (!pageNotice) return null;
+        const styles = pageNotice.type === 'error'
+            ? 'bg-red-50 text-red-700 border border-red-100'
+            : 'bg-emerald-50 text-emerald-700 border border-emerald-100';
+        return (
+            <div className={`rounded-lg p-3 mb-4 text-sm flex justify-between items-start ${styles}`}>
+                <span className="flex-1">{pageNotice.text}</span>
+                <button onClick={() => setPageNotice(null)} className="ml-4 text-gray-500 hover:text-gray-700">&times;</button>
+            </div>
+        );
+    };
+
     return (
         <div className="min-h-screen bg-gray-50 p-6">
             <TaskHeader
@@ -391,6 +405,8 @@ const TasksPage = () => {
                 setIsUserMenuOpen={setIsUserMenuOpen}
                 handleLogout={handleLogout}
             />
+
+            {renderPageNotice()}
 
             <div className="mb-6 space-y-4">
                 <div className="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-hide">
@@ -481,14 +497,14 @@ const TasksPage = () => {
                                 }}
                                 onEditClick={(taskItem) => {
                                     if (taskItem.sourceType === 'team') {
-                                        alert('团队分配任务请在对应团队空间内操作');
+                                        setPageNotice({ type: 'error', text: '团队分配任务请在对应团队空间内操作' });
                                         return;
                                     }
                                     setModalConfig({ isOpen: true, mode: 'edit', taskData: { ...taskItem } });
                                 }}
                                 onDeleteClick={() => {
                                     if (task.sourceType === 'team') {
-                                        alert('团队分配任务请在对应团队空间内操作');
+                                        setPageNotice({ type: 'error', text: '团队分配任务请在对应团队空间内操作' });
                                         return;
                                     }
                                     setDeleteConfirmTask(task);
