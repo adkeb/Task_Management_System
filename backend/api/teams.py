@@ -271,7 +271,14 @@ def add_team_member(team_code):
 
     existing_member = TeamMember.query.filter_by(team_id=team.id, user_id=user.id).first()
     if existing_member:
-        return _error('User is already a member of this team', HTTP_BAD_REQUEST)
+        if existing_member.is_active:
+            return _error('User is already a member of this team', HTTP_BAD_REQUEST)
+        # 曾被移除/离队，重新激活
+        existing_member.is_active = True
+        existing_member.role = TeamRole.MEMBER.value
+        existing_member.left_at = None
+        db.session.commit()
+        return jsonify({'message': 'Member re-invited successfully', 'member': {'id': user.id, 'username': user.username, 'email': user.email, 'role': TeamRole.MEMBER.value}}), HTTP_OK
 
     new_member = TeamMember(
         team_id=team.id,
