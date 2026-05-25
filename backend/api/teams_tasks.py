@@ -75,6 +75,8 @@ def update_team_task(team_code, task_id):
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
 @teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>', methods=['DELETE'])
 @jwt_required()
