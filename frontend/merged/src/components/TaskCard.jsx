@@ -14,7 +14,7 @@ const TaskCard = ({
     onCardClick,
     onSelectChange,
     onEditClick,
-    onDeleteClick
+    onDeleteClick,
     onManageDependencies,      
     canManageDependencies = false,  
     showDependencyBadge = true      

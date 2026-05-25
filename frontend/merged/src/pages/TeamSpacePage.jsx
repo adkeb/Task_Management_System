@@ -31,7 +31,6 @@ import {
 import { getUserProfileApi } from '../api/users';
 import TaskCard from '../components/TaskCard';
 import TaskModal from '../components/TaskModal';
-import PageTransition from '../components/PageTransition';
 import DependencyManager from '../components/DependencyManager';
 import OwnerTransferModal from '../components/OwnerTransferModal';
 import TaskDeleteConfirm from '../components/TaskDeleteConfirm';

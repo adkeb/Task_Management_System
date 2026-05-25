@@ -17,7 +17,7 @@ const TaskModal = ({
     isTeamTask = false, // 标记该控制模态框是否在团队上下文中
     teamMembers = [], // 供指派的团队成员
     currentUserRole = 'member', // 当前用户的权限（用于判断是否允许分配）
-    currentUserId = null // 当前用户的 id（用于判断 member 是否为任务受让人）
+    currentUserId = null, // 当前用户的 id（用于判断 member 是否为任务受让人）
     dependencies = null,           
     onManageDependencies,          
     canManageDependencies = false  
