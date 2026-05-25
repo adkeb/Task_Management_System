@@ -290,62 +290,6 @@ const TaskModal = ({
             </div>
         </div>
     );
-    // 计算依赖信息
-    const predecessors = dependencies?.predecessors || [];
-    const hasIncompletePredecessors = predecessors.some(p => p.status !== 'done');
-    const incompleteCount = predecessors.filter(p => p.status !== 'done').length;
-
-    // 修改状态变更处理
-    const handleStatusChange = (e) => {
-        const newStatus = e.target.value;
-        if (newStatus === 'done' && hasIncompletePredecessors) {
-            alert(`存在 ${incompleteCount} 个未完成的前置任务，无法标记为完成`);
-            return;
-        }
-        setTask({ ...task, status: newStatus });
-    };
-
-    // 在状态选择器中添加 disabled
-    <select
-        value={task.status}
-        onChange={handleStatusChange}
-        className={`... ${hasIncompletePredecessors ? 'border-amber-300 bg-amber-50/30' : ''}`}
-    >
-        <option value="pending">待处理</option>
-        <option value="in_progress">进行中</option>
-        <option value="done" disabled={hasIncompletePredecessors}>
-            已完成 {hasIncompletePredecessors && '(需先完成前置任务)'}
-        </option>
-    </select>
-
-    // 在查看模式下显示依赖信息
-    {isView && (predecessors.length > 0 || dependencies?.successors?.length > 0) && (
-        <div className="border rounded-xl p-3 bg-gray-50">
-            <div className="flex justify-between items-center mb-2">
-                <label className="text-xs font-bold text-gray-600">任务依赖</label>
-                {onManageDependencies && canManageDependencies && (
-                    <button onClick={onManageDependencies} className="text-xs text-blue-600">管理依赖</button>
-                )}
-            </div>
-            <div className="space-y-1">
-                {predecessors.length > 0 && (
-                    <div>
-                        <div className="text-xs text-amber-600">前置任务：</div>
-                        {predecessors.map(p => (
-                            <div key={p.id} className="text-xs ml-2">{p.title} {p.status === 'done' && '✓'}</div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
-    )}
-
-    // 在编辑模式下添加依赖管理按钮
-    {isEdit && onManageDependencies && canManageDependencies && (
-        <button onClick={onManageDependencies} className="w-full py-2 bg-blue-50 text-blue-600 rounded-lg text-sm">
-            管理任务依赖
-        </button>
-    )}
 };
 
 export default TaskModal;
