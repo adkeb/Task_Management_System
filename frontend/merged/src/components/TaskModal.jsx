@@ -3,6 +3,7 @@ import { X, Edit2, Clock } from 'lucide-react';
 import { PriorityTag, StatusTag, TaskTag } from './TaskTags';
 import { formatFullTime } from '../utils/time';
 import { TAG_CONFIG, TASK_CONFIG } from '../constants/index';
+import featureFlags from '../constants/featureFlags';
 
 const TaskModal = ({
     isOpen,

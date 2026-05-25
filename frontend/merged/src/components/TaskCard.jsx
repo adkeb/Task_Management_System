@@ -3,6 +3,7 @@ import { Edit2, Trash2, User } from 'lucide-react';
 import { PriorityTag, StatusTag } from './TaskTags';
 import { formatRelativeTime, formatDeadlineWithWeek } from '../utils/time';
 import { TAG_CONFIG } from '../constants/index';
+import featureFlags from '../constants/featureFlags';
 
 
 const TaskCard = ({
