@@ -58,6 +58,7 @@ class TeamRole(str, Enum):
     MEMBER = "member"
     
     def to_dict(self):
+        return {"role": self.value}
 
 class Team(db.Model):
     __tablename__ = 'teams'
