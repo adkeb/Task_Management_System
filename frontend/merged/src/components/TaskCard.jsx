@@ -59,6 +59,20 @@ const TaskCard = ({
                             {task.sourceLabel}
                         </span>
                     )}
+                    {/* 依赖徽章（特性开关控制） */}
+                    {featureFlags.enableDependency && showDependencyBadge && task.dependency_count && (task.dependency_count.predecessors > 0 || task.dependency_count.successors > 0) && (
+                        <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full shrink-0">
+                            {task.dependency_count.predecessors > 0 && `${task.dependency_count.predecessors}前`}
+                            {task.dependency_count.predecessors > 0 && task.dependency_count.successors > 0 && '/'}
+                            {task.dependency_count.successors > 0 && `${task.dependency_count.successors}后`}
+                        </span>
+                    )}
+                    {/* 公海待分配徽章 */}
+                    {featureFlags.enableDependency && task.pending_reassign && (
+                        <span className="text-[10px] px-2 py-0.5 bg-red-100 text-red-600 rounded-full shrink-0 font-bold">
+                            待分配
+                        </span>
+                    )}
                 </div>
 
                 <div className="flex items-center space-x-1 md:space-x-2 shrink-0">
@@ -101,6 +115,15 @@ const TaskCard = ({
                 {/* 悬浮操作条 */}
                 {(!isManagementMode && !hideActions) && (
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity flex space-x-1">
+                        {featureFlags.enableDependency && onManageDependencies && canManageDependencies && (
+                            <button
+                                onClick={(e) => { e.stopPropagation(); onManageDependencies(task); }}
+                                className="p-1.5 hover:bg-indigo-50 rounded-lg text-indigo-600 transition-colors"
+                                title="管理任务依赖"
+                            >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="5" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="M5 8v8M19 16V8"/></svg>
+                            </button>
+                        )}
                         <button
                             onClick={(e) => { e.stopPropagation(); onEditClick(task); }}
                             className="p-1.5 hover:bg-blue-50 rounded-lg text-blue-600 transition-colors"

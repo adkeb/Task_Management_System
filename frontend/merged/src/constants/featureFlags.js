@@ -1,5 +1,5 @@
 const featureFlags = {
-    enableDependency: false // 默认冻结 Lab3 依赖特性 UI
+    enableDependency: true // 解冻并完全开启 Lab3 任务依赖交互与生命周期 UI
 };
 
 export default featureFlags;
