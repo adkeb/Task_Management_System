@@ -568,7 +568,73 @@ def delete_team_tag_route(team_code, tag_id):
 @teams_bp.route('/<team_code>/leave-with-transfer', methods=['POST'])
 @jwt_required()
 def owner_leave_with_transfer(team_code):
-    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
+    """Owner 转让所有权并离开，可指定继任者或自动选择。"""
+    current_user_id = _current_user_id()
+
+    team, team_member, error = _get_team_from_code(
+        team_code, current_user_id, required_role=TeamRole.OWNER.value
+    )
+    if error:
+        return _error(error, HTTP_FORBIDDEN)
+
+    data = request.get_json() or {}
+    successor_id = data.get('successor_id')
+
+    # 处理 Owner 名下未完成任务
+    task_handling = TaskService.handle_member_leave_team(team.id, current_user_id)
+
+    if successor_id:
+        try:
+            successor_id = int(successor_id)
+        except (TypeError, ValueError):
+            return _error('successor_id must be an integer', HTTP_BAD_REQUEST)
+
+        successor = TeamMember.query.filter_by(
+            team_id=team.id, user_id=successor_id, is_active=True
+        ).first()
+        if not successor:
+            return _error('继任者必须是团队的有效成员', HTTP_BAD_REQUEST)
+
+        successor.role = TeamRole.OWNER.value
+        team.owner_id = successor_id
+    else:
+        # 自动选择继任者：副 Owner > Admin > 普通成员
+        successor = None
+        if team.deputy_owner_id:
+            successor = TeamMember.query.filter_by(
+                team_id=team.id, user_id=team.deputy_owner_id, is_active=True
+            ).first()
+        if not successor:
+            successor = TeamMember.query.filter_by(
+                team_id=team.id, is_active=True
+            ).filter(
+                TeamMember.role == TeamRole.ADMIN.value,
+                TeamMember.user_id != current_user_id
+            ).first()
+        if not successor:
+            successor = TeamMember.query.filter_by(
+                team_id=team.id, is_active=True
+            ).filter(
+                TeamMember.user_id != current_user_id
+            ).first()
+
+        if not successor:
+            return _error('团队中没有其他活跃成员可供转让，请先解散团队', HTTP_BAD_REQUEST)
+        successor.role = TeamRole.OWNER.value
+        team.owner_id = successor.user_id
+
+    # 原 Owner 离队
+    team_member.is_active = False
+    team_member.left_at = datetime.datetime.now(datetime.timezone.utc)
+    team_member.role = TeamRole.MEMBER.value
+
+    db.session.commit()
+
+    return jsonify({
+        'message': '所有权转让成功，已离开团队',
+        'successor_id': team.owner_id,
+        'task_handling': task_handling,
+    }), HTTP_OK
 
 
 # 新增：设置副 Owner 接口
