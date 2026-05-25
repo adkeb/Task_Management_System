@@ -41,7 +41,7 @@ const DependencyManager = ({
             setPredecessors(data.predecessors || []);
             setSuccessors(data.successors || []);
         } catch (err) {
-            setError('加载依赖关系失败');
+            setError(err.data?.error || err.message || '加载依赖关系失败');
             console.error(err);
         } finally {
             setLoading(false);

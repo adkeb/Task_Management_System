@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, Edit2, Clock } from 'lucide-react';
 import { PriorityTag, StatusTag, TaskTag } from './TaskTags';
 import { formatFullTime } from '../utils/time';
@@ -62,11 +62,26 @@ const TaskModal = ({
         onSave(); // 校验通过，调用父组件逻辑
     };
 
+    // 保存原始状态，用于检测是否从 done 回退
+    const originalStatusRef = useRef(null);
+    useEffect(() => {
+        if (isEdit && task?.status) {
+            originalStatusRef.current = task.status;
+        }
+    }, [isEdit, task?.id]);
+
     // 依赖信息计算（特性开关控制）
     const predecessors = featureFlags.enableDependency
         ? (dependencies?.predecessors || [])
         : [];
     const hasIncompletePredecessors = predecessors.some(p => p.status !== 'done');
+
+    const successors = featureFlags?.enableDependency
+        ? (dependencies?.successors || [])
+        : [];
+    const hasDoneSuccessors = successors.some(s => s.status === 'done');
+    const isRevertingFromDone = originalStatusRef.current === 'done' && task?.status !== 'done';
+    const isBlockedBySuccessors = !isCreate && isRevertingFromDone && hasDoneSuccessors;
 
     return (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -324,6 +339,14 @@ const TaskModal = ({
                                 className="flex-1 px-4 py-2 rounded-lg font-bold bg-gray-300 text-gray-500 cursor-not-allowed"
                             >
                                 无法完成（前置未完成）
+                            </button>
+                        ) : isBlockedBySuccessors ? (
+                            <button
+                                disabled
+                                title="有已完成的后继任务，无法回退状态"
+                                className="flex-1 px-4 py-2 rounded-lg font-bold bg-gray-300 text-gray-500 cursor-not-allowed"
+                            >
+                                无法回退（后继已完成）
                             </button>
                         ) : (
                             <button
