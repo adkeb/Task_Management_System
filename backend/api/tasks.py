@@ -98,6 +98,8 @@ def delete_task(task_id):
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
 @tasks_bp.route('', methods=['GET'])
 @jwt_required()
