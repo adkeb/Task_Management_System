@@ -305,12 +305,12 @@ const TasksPage = () => {
     };
 
     const handleCardClick = (task) => {
-        setTaskDependencies({ predecessors: [], successors: [] });
         setModalConfig({
             isOpen: true,
             mode: isManagementMode ? 'edit' : 'view',
             taskData: { ...task }
         });
+        loadDependencies(task.id);
     };
 
     const onClickDelete = (id) => {

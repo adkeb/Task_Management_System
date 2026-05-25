@@ -785,7 +785,6 @@ const TeamSpacePage = () => {
                             key={task.id}
                             task={task}
                             onCardClick={() => {
-                                setTaskDependencies({ predecessors: [], successors: [] });
                                 const canMemberEditThisTask =
                                     currentUserRole === 'member' &&
                                     String(task.assignee_id) === String(currentUser?.id);
@@ -794,6 +793,7 @@ const TeamSpacePage = () => {
                                     mode: (canManageTeamTasks || canMemberEditThisTask) ? 'edit' : 'view',
                                     taskData: { ...task }
                                 });
+                                loadDependencies(task.id);
                             }}
                             isManagementMode={false}
                             hideActions={!canManageTeamTasks}
