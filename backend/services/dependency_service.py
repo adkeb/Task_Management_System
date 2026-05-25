@@ -60,7 +60,7 @@ class DependencyService:
             raise BusinessRuleError("A task cannot depend on itself")
 
         def _dfs(current_id, visited, depth):
-            if depth > MAX_DEPTH:
+            if depth >= MAX_DEPTH:
                 raise BusinessRuleError(
                     f"Dependency chain exceeds maximum allowed depth of {MAX_DEPTH}"
                 )
@@ -70,9 +70,9 @@ class DependencyService:
                 return
             visited.add(current_id)
 
-            successors = DependencyService.get_successors(current_id)
-            for succ in successors:
-                _dfs(succ.id, set(visited), depth + 1)
+            predecessors = DependencyService.get_predecessors(current_id)
+            for pred in predecessors:
+                _dfs(pred.id, set(visited), depth + 1)
 
         _dfs(depends_on_id, set(), 0)
 
