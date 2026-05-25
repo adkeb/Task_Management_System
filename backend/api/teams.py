@@ -580,8 +580,11 @@ def owner_leave_with_transfer(team_code):
     data = request.get_json() or {}
     successor_id = data.get('successor_id')
 
-    # 处理 Owner 名下未完成任务
-    task_handling = TaskService.handle_member_leave_team(team.id, current_user_id)
+    # 处理 Owner 名下未完成任务（允许 Owner 离队）
+    try:
+        task_handling = TaskService.handle_member_leave_team(team.id, current_user_id, is_owner_leaving=True)
+    except Exception as e:
+        return _error(str(e), HTTP_BAD_REQUEST)
 
     if successor_id:
         try:
