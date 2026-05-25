@@ -1,9 +1,10 @@
 # api/teams.py (针对团队任务的部分)
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from db.models import Team
+from db.models import Team, TeamRole
 from services.task_service import TaskService
 from services.tag_service import TagService
+from services.utils import get_user_role_in_team
 from utils.exceptions import NotFoundError
 from utils.constants import (
     HTTP_OK,
