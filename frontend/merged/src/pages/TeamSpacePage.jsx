@@ -785,6 +785,7 @@ const TeamSpacePage = () => {
                             key={task.id}
                             task={task}
                             onCardClick={() => {
+                                setTaskDependencies({ predecessors: [], successors: [] });
                                 const canMemberEditThisTask =
                                     currentUserRole === 'member' &&
                                     String(task.assignee_id) === String(currentUser?.id);
