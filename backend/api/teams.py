@@ -223,7 +223,7 @@ def get_team_details(team_code):
         dissolved = 'dissolved' in error.lower() if error else False
         return _error(error, HTTP_FORBIDDEN if (team or dissolved) else HTTP_NOT_FOUND)
 
-    members = TeamMember.query.filter_by(team_id=team.id).all()
+    members = TeamMember.query.filter_by(team_id=team.id, is_active=True).all()
     member_list = [_serialize_member(member) for member in members]
 
     return jsonify({

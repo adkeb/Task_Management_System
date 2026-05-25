@@ -224,7 +224,7 @@ const TeamSpacePage = () => {
             const result = await removeTeamMember(teamId, memberId);
             setPageNotice({ 
                 type: 'success', 
-                text: `已移除成员，${result.task_handling?.unassigned_count || 0} 个未完成任务已退回公海池`
+                text: `已移除成员，${result?.task_handling?.unassigned_count ?? 0} 个未完成任务已退回公海池`
             });
             await refreshTeamData();
             await fetchTeamTasks();
