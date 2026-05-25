@@ -252,13 +252,13 @@ const TeamSpacePage = () => {
     const handleOwnerLeave = async (successorId = null) => {
         try {
             const result = await ownerLeaveWithTransfer(teamId, successorId);
+            const taskCount = result?.task_handling?.unassigned_count ?? 0;
             if (result.is_frozen) {
-                setPageNotice({ type: 'warning', text: result.message || '团队已无有效 Owner，团队已被冻结' });
-                navigate('/teams');
+                setPageNotice({ type: 'warning', text: result.message || '团队已冻结' });
             } else {
-                setPageNotice({ type: 'success', text: result.message || '已成功转让所有权并离开团队' });
-                navigate('/teams');
+                setPageNotice({ type: 'success', text: `所有权已转让，您已离开团队。${taskCount > 0 ? `您的 ${taskCount} 个未完成任务已退回公海池。` : ''}` });
             }
+            setTimeout(() => navigate('/teams'), 1500);
         } catch (err) {
             setPageNotice({ type: 'error', text: err.data?.error || err.message || '操作失败' });
         }
