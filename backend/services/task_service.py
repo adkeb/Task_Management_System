@@ -273,6 +273,16 @@ class TaskService:
         if 'status' in update_data and update_data['status'] == TaskStatus.DONE:
             TaskService._lock_and_verify_done(task)
 
+        # 反向完成阻塞：DONE → 非DONE 时检查后继任务
+        if 'status' in update_data and task.status == TaskStatus.DONE and update_data['status'] != TaskStatus.DONE:
+            successors = DependencyService.get_successors(task.id)
+            done_successors = [s for s in successors if s.status == TaskStatus.DONE]
+            if done_successors:
+                titles = ", ".join(f"#{s.id} {s.title}" for s in done_successors)
+                raise BusinessRuleError(
+                    f"无法回退状态：存在 {len(done_successors)} 个已完成的后继任务依赖此任务（{titles}）"
+                )
+
         # 执行更新
         if 'title' in update_data:
             task.title = update_data['title']

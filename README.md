@@ -99,13 +99,13 @@ Task_Management_System/
 cd backend
 
 # 安装依赖
-pip3 install -r requirements.txt
+pip3 install -r requirements.txt | pip install -r requirements.txt
 
 # 初始化数据库
-python3 db/init_db.py
+python3 db/init_db.py | python db/init_db.py
 
 # 启动服务
-python3 app.py
+python3 app.py | python app.py
 ```
 
 后端地址: `http://localhost:5000`

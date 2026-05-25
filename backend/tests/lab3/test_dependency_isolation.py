@@ -293,5 +293,85 @@ class DependencyIsolationTestCase(unittest.TestCase):
             self.assertEqual(resp_success.status_code, 200)
 
 
+    # ── A23: 反向完成阻塞 — 后继已完成时禁止回退 ────────────────
+
+    def test_done_task_cannot_revert_if_successor_done(self):
+        """反向完成阻塞：后继已完成时，前置任务不能回退状态"""
+        with self.app.app_context():
+            # A 依赖 B，两者都标记为 done
+            task_a = Task(title="A", status="pending", user_id=self.alice_id, team_id=None)
+            task_b = Task(title="B", status="pending", user_id=self.alice_id, team_id=None)
+            db.session.add_all([task_a, task_b])
+            db.session.flush()
+            a_id, b_id = task_a.id, task_b.id
+            db.session.commit()
+
+            headers = self._token_headers(self.alice_id)
+
+            # 建立依赖 A -> B
+            self.app.test_client().post(
+                f"/api/tasks/{a_id}/dependencies/{b_id}",
+                headers=headers
+            )
+
+            # 先完成 B（前置），再完成 A（后继）
+            self.app.test_client().put(
+                f"/api/tasks/{b_id}",
+                json={"status": "done"},
+                headers=headers
+            )
+            self.app.test_client().put(
+                f"/api/tasks/{a_id}",
+                json={"status": "done"},
+                headers=headers
+            )
+
+            # 尝试将 B 改回 in_progress，应失败（后继 A 已 DONE）
+            resp = self.app.test_client().put(
+                f"/api/tasks/{b_id}",
+                json={"status": "in_progress"},
+                headers=headers
+            )
+            self.assertEqual(resp.status_code, 400, "后继已完成时，前置任务回退应返回400")
+            data = resp.get_json()
+            self.assertIn("后继任务", data.get("error", ""))
+
+    # ── A24: 反向完成阻塞 — 后继未完成时允许回退 ────────────────
+
+    def test_done_task_can_revert_if_successor_not_done(self):
+        """反向完成阻塞：后继未完成时，前置任务可以回退状态"""
+        with self.app.app_context():
+            # A 依赖 B，B 为 done，A 为 pending
+            task_a = Task(title="A", status="pending", user_id=self.alice_id, team_id=None)
+            task_b = Task(title="B", status="pending", user_id=self.alice_id, team_id=None)
+            db.session.add_all([task_a, task_b])
+            db.session.flush()
+            a_id, b_id = task_a.id, task_b.id
+            db.session.commit()
+
+            headers = self._token_headers(self.alice_id)
+
+            # 建立依赖 A -> B
+            self.app.test_client().post(
+                f"/api/tasks/{a_id}/dependencies/{b_id}",
+                headers=headers
+            )
+
+            # 完成 B（前置）
+            self.app.test_client().put(
+                f"/api/tasks/{b_id}",
+                json={"status": "done"},
+                headers=headers
+            )
+
+            # A 仍为 pending，尝试将 B 改回 in_progress，应成功
+            resp = self.app.test_client().put(
+                f"/api/tasks/{b_id}",
+                json={"status": "in_progress"},
+                headers=headers
+            )
+            self.assertEqual(resp.status_code, 200, "后继未完成时，前置任务回退应成功")
+
+
 if __name__ == "__main__":
     unittest.main()
