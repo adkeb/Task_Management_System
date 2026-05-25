@@ -84,7 +84,9 @@ class TeamMember(db.Model):
     team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), primary_key=True)
     role = db.Column(db.String(20), default=TeamRole.MEMBER.value, nullable=False)
     joined_at = db.Column(db.DateTime, default=datetime.utcnow)
-    
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    left_at = db.Column(db.DateTime, nullable=True)
+
     # 建立与用户的关联，方便反向查询用户在哪些团队
     user = db.relationship('User', backref=db.backref('team_memberships', cascade="all, delete-orphan"))
 
