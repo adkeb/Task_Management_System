@@ -666,6 +666,7 @@ class TaskService:
         converted = []
         for task in team_tasks:
             task.team_id = None
+            task.assignee_id = None
             task.tag_id = dissolved_tag.id
             converted.append(task.id)
 
