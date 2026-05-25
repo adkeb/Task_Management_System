@@ -82,19 +82,30 @@ def _serialize_member(member):
 
 
 def resolve_team_by_code(team_code):
-    """通过 team_code 查找团队，返回 (team, error_msg)"""
+    """通过 team_code 查找团队，已解散团队返回 None + error。
+
+    Returns:
+        (team, error_msg) — team 为 None 时 error_msg 非空。
+    """
     team = Team.query.filter_by(code=team_code).first()
     if not team:
         return None, 'Team not found'
+    if not team.is_active:
+        return None, 'Team has been dissolved'
     return team, None
 
 
 def check_team_permission(team_id, user_id, required_role=None):
-    """检查用户在团队中的权限"""
-    team_member = TeamMember.query.filter_by(team_id=team_id, user_id=user_id).first()
+    """检查用户在团队中的权限（DB-Driven 实时反查 is_active 状态）。"""
+    team_member = TeamMember.query.filter_by(
+        team_id=team_id, user_id=user_id
+    ).first()
 
     if not team_member:
         return None, "User is not a member of this team"
+
+    if not team_member.is_active:
+        return None, "User has left or been removed from this team"
 
     if required_role == TeamRole.OWNER.value and team_member.role != TeamRole.OWNER.value:
         return None, "Only team owner can perform this action"
@@ -106,9 +117,14 @@ def check_team_permission(team_id, user_id, required_role=None):
 
 
 def _get_team_from_code(team_code, user_id, required_role=None):
-    """通过 code 解析团队并检查权限，返回 (team, team_member, error)"""
+    """通过 code 解析团队并检查权限，返回 (team, team_member, error)。
+
+    已解散团队 → HTTP_FORBIDDEN；不存在 → HTTP_NOT_FOUND。
+    """
     team, error = resolve_team_by_code(team_code)
     if error:
+        if 'dissolved' in error.lower():
+            return None, None, error
         return None, None, error
 
     team_member, error = check_team_permission(team.id, user_id, required_role)
@@ -169,21 +185,27 @@ def create_team():
 @teams_bp.route('', methods=['GET'])
 @jwt_required()
 def get_user_teams():
-    """获取当前用户加入的所有团队"""
+    """获取当前用户加入的所有活跃团队（过滤已解散团队与已离队记录）。"""
     current_user_id = _current_user_id()
 
-    memberships = TeamMember.query.filter_by(user_id=current_user_id).all()
+    memberships = (
+        TeamMember.query
+        .filter_by(user_id=current_user_id, is_active=True)
+        .all()
+    )
 
     teams = []
     for membership in memberships:
         team = membership.team
+        if not team.is_active:
+            continue
         teams.append({
             'id': team.code,
             'name': team.name,
             'description': team.description,
             'role': membership.role,
             'created_at': team.created_at.isoformat() if team.created_at else None,
-            'member_count': TeamMember.query.filter_by(team_id=team.id).count()
+            'member_count': TeamMember.query.filter_by(team_id=team.id, is_active=True).count()
         })
 
     return jsonify({'teams': teams}), HTTP_OK
@@ -198,7 +220,8 @@ def get_team_details(team_code):
 
     team, team_member, error = _get_team_from_code(team_code, current_user_id)
     if error:
-        return _error(error, HTTP_FORBIDDEN if team else HTTP_NOT_FOUND)
+        dissolved = 'dissolved' in error.lower() if error else False
+        return _error(error, HTTP_FORBIDDEN if (team or dissolved) else HTTP_NOT_FOUND)
 
     members = TeamMember.query.filter_by(team_id=team.id).all()
     member_list = [_serialize_member(member) for member in members]

@@ -20,10 +20,12 @@ teams_tasks_bp = Blueprint('teams_tasks', __name__)
 
 
 def _resolve_team(team_code):
-    """通过 code 解析团队，返回 (team, error_response)"""
+    """通过 code 解析团队（自动拦截已解散团队 → 403）。"""
     team = Team.query.filter_by(code=team_code).first()
     if not team:
         return None, (jsonify({'error': 'Team not found'}), HTTP_NOT_FOUND)
+    if not team.is_active:
+        return None, (jsonify({'error': '团队已解散，无法访问'}), HTTP_FORBIDDEN)
     return team, None
 
 

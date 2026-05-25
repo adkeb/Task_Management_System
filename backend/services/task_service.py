@@ -299,7 +299,11 @@ class TaskService:
         """
         通用分页查询引擎
         filters: dict，包含 team_id, assignee_id, user_id(creator) 等过滤条件
+
+        自动剥离已解散团队的任务（幽灵数据过滤）。
         """
+        from db.models import Team as TeamModel
+
         # 基础查询与预加载标签
         query = Task.query.options(joinedload(Task.tag_ref))
 
@@ -309,8 +313,15 @@ class TaskService:
                 query = query.filter(Task.team_id.is_(None)) # 个人任务
             else:
                 query = query.filter(Task.team_id == filters['team_id']) # 特定团队任务
-        
-        if 'assignee_id' in filters: 
+        else:
+            # 全局视图：自动过滤已解散团队的任务
+            query = query.outerjoin(
+                TeamModel, TeamModel.id == Task.team_id
+            ).filter(
+                (Task.team_id.is_(None)) | (TeamModel.is_active == True)
+            )
+
+        if 'assignee_id' in filters:
             query = query.filter(Task.assignee_id == filters['assignee_id'])
 
         if 'membership_user_id' in filters:
@@ -601,25 +612,39 @@ class TaskService:
 
     @staticmethod
     def handle_member_leave_team(team_id, user_id, is_owner_leaving=False):
-        """成员离开时的任务转交"""
+        """成员离队状态解耦：
+        - 已完成 (DONE) 任务保留原 assignee_id 供审计。
+        - 未完成 (PENDING/IN_PROGRESS) 任务 assignee_id 置 NULL 退回公海池。
+        - 仅 Owner 可调用 is_owner_leaving=True（需先转让或解散）。
+        """
         team = db.session.get(Team, team_id)
         if not team:
             raise NotFoundError("团队不存在")
-        
-        owner_id = team.owner_id
-        assigned_tasks = Task.query.filter(Task.team_id == team_id, Task.assignee_id == user_id, Task.status != 'done').all()
-        
-        pending_tag = TaskService._get_or_create_special_tag(owner_id, team_id, '待分配', "#f44336")
-        
-        reassigned = []
-        for task in assigned_tasks:
-            task.assignee_id = owner_id
-            task.tag_id = pending_tag.id
+
+        # Owner 逃逸硬限制
+        if not is_owner_leaving and team.owner_id == user_id:
+            raise BusinessRuleError(
+                "团队 Owner 不能直接离队，请先转让所有权或解散团队"
+            )
+
+        # 未完成任务：置空 assignee，退回公海池
+        unfinished = Task.query.filter(
+            Task.team_id == team_id,
+            Task.assignee_id == user_id,
+            Task.status != 'done'
+        ).all()
+
+        unassigned_ids = []
+        for task in unfinished:
+            task.assignee_id = None
             task.pending_reassign = True
-            reassigned.append(task.id)
-        
+            unassigned_ids.append(task.id)
+
         db.session.commit()
-        return {'reassigned_tasks': reassigned, 'count': len(reassigned)}
+        return {
+            'unassigned_count': len(unassigned_ids),
+            'unassigned_task_ids': unassigned_ids,
+        }
 
     # ==================== 团队解散处理 ====================
 
