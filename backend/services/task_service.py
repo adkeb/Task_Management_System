@@ -1,6 +1,6 @@
 # services/task_service.py
 import math
-from db.models import Task, TeamMember, TeamRole, Tag
+from db.models import Task, TeamMember, TeamRole, Tag, Team
 from db import db
 from datetime import datetime
 import logging
