@@ -11,17 +11,14 @@ const TaskDeleteConfirm = ({ isOpen, onClose, task, onDelete }) => {
                     确定要删除任务 <span className="font-bold">"{task?.title}"</span> 吗？
                 </p>
                 <p className="text-sm text-amber-600 bg-amber-50 p-2 rounded-lg mb-4">
-                    如果此任务被其他任务依赖，删除后将自动重组依赖关系。
+                    如果此任务被其他任务依赖，将无法删除。请先在后继任务中解绑依赖链。
                 </p>
                 <div className="flex justify-end gap-3">
                     <button onClick={onClose} className="px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">
                         取消
                     </button>
                     <button onClick={() => onDelete(false)} className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600">
-                        普通删除
-                    </button>
-                    <button onClick={() => onDelete(true)} className="px-4 py-2 bg-red-700 text-white rounded-lg hover:bg-red-800">
-                        级联删除
+                        确认删除
                     </button>
                 </div>
             </div>
