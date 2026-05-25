@@ -5,7 +5,8 @@ from db.models import Team, TeamRole
 from services.task_service import TaskService
 from services.tag_service import TagService
 from services.utils import get_user_role_in_team
-from utils.exceptions import NotFoundError
+from utils.exceptions import NotFoundError, BusinessRuleError
+from db import db
 from utils.constants import (
     HTTP_OK,
     HTTP_BAD_REQUEST,
@@ -86,11 +87,9 @@ def delete_team_task(team_code, task_id):
         return error
     
     user_id = int(get_jwt_identity())
-    data = request.get_json() or {}
-    cascade = data.get('cascade', False)
     
     try:
-        result = TaskService.delete_task_with_dependencies(task_id, user_id, route_team_id=team.id, cascade=cascade)
+        result = TaskService.delete_task_with_dependencies(task_id, user_id, route_team_id=team.id)
         return jsonify(result), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
@@ -187,7 +186,7 @@ def add_team_task_dependency(team_code, task_id, depends_on_id):
         task.dependencies.append(dep)
         db.session.commit()
         return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
-    except (PermissionError, ValueError) as e:
+    except (PermissionError, ValueError, BusinessRuleError) as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND

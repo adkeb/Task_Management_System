@@ -564,7 +564,7 @@ class TaskService:
         return tag
 
     @staticmethod
-    def delete_task_with_dependencies(task_id, user_id, is_personal=False, route_team_id=None, cascade=False):
+    def delete_task_with_dependencies(task_id, user_id, is_personal=False, route_team_id=None):
         """限制删除策略：有后继则阻断，无后继则安全断开前置并删除。
 
         规则：
@@ -640,7 +640,6 @@ class TaskService:
             task.pending_reassign = True
             unassigned_ids.append(task.id)
 
-        db.session.commit()
         return {
             'unassigned_count': len(unassigned_ids),
             'unassigned_task_ids': unassigned_ids,
@@ -659,6 +658,5 @@ class TaskService:
             task.team_id = None
             task.tag_id = dissolved_tag.id
             converted.append(task.id)
-        
-        db.session.commit()
+
         return {'converted_tasks': converted, 'count': len(converted)}

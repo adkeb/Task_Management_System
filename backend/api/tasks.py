@@ -5,7 +5,7 @@ from sqlalchemy import func, or_
 # from sqlalchemy import case, nullslast
 # from sqlalchemy.orm import joinedload
 from services.task_service import TaskService
-from utils.exceptions import NotFoundError
+from utils.exceptions import NotFoundError, BusinessRuleError
 from datetime import datetime, timezone
 from db import db
 from db.models import Task
@@ -86,11 +86,9 @@ def update_task(task_id):
 @jwt_required()
 def delete_task(task_id):
     user_id = int(get_jwt_identity())
-    data = request.get_json() or {}
-    cascade = data.get('cascade', False)
     
     try:
-        result = TaskService.delete_task_with_dependencies(task_id, user_id, is_personal=True, cascade=cascade)
+        result = TaskService.delete_task_with_dependencies(task_id, user_id, is_personal=True)
         return jsonify(result), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
@@ -190,7 +188,7 @@ def add_dependency(task_id, depends_on_id):
         task.dependencies.append(dep)
         db.session.commit()
         return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
-    except (PermissionError, ValueError) as e:
+    except (PermissionError, ValueError, BusinessRuleError) as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
