@@ -421,25 +421,11 @@ def leave_team(team_code):
     
     return jsonify({'message': '已退出团队', 'task_handling': task_handling}), HTTP_OK
 
-# 8. 删除团队（只有Owner可以）
+# 8. 删除团队（已降级为 410 — 物理删除已废弃，请使用 dissolve）
 @teams_bp.route('/<team_code>', methods=['DELETE'])
 @jwt_required()
 def delete_team(team_code):
-    """Owner删除整个团队"""
-    current_user_id = _current_user_id()
-
-    team, _, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
-    if error:
-        return _error(error, HTTP_FORBIDDEN)
-
-    try:
-        db.session.delete(team)
-        db.session.commit()
-        return jsonify({'message': 'Team deleted successfully'}), HTTP_OK
-
-    except Exception:
-        db.session.rollback()
-        return _error('Failed to delete team', HTTP_SERVER_ERROR)
+    return jsonify({"error": "Team deletion deprecated. Use dissolve instead."}), 410
 
 
 # 9. 获取可添加的成员列表（搜索非团队成员的用户）
@@ -552,112 +538,7 @@ def delete_team_tag_route(team_code, tag_id):
 @teams_bp.route('/<team_code>/leave-with-transfer', methods=['POST'])
 @jwt_required()
 def owner_leave_with_transfer(team_code):
-    """Owner 离开团队，可指定继任者，否则系统自动指定副 Owner"""
-    current_user_id = _current_user_id()
-
-    team, team_member, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
-    if error:
-        return _error(error, HTTP_FORBIDDEN)
-
-    data = request.get_json() or {}
-    successor_id = data.get('successor_id')
-    
-    # 处理该成员负责的任务
-    task_handling = TaskService.handle_member_leave_team(team.id, current_user_id, is_owner_leaving=True)
-    
-    if successor_id:
-        # 指定继任者
-        try:
-            successor_id = int(successor_id)
-        except (TypeError, ValueError):
-            return _error('successor_id must be an integer', HTTP_BAD_REQUEST)
-        
-        successor = TeamMember.query.filter_by(
-            team_id=team.id, user_id=successor_id, is_active=True
-        ).first()
-        
-        if not successor:
-            return _error('继任者必须是团队的有效成员', HTTP_BAD_REQUEST)
-        
-        # 继任者成为新 Owner
-        successor.role = TeamRole.OWNER.value
-        team.owner_id = successor_id
-        
-        # 原 Owner 降级或离开
-        team_member.is_active = False
-        team_member.left_at = datetime.utcnow()
-        
-        db.session.commit()
-        
-        return jsonify({
-            'message': 'Owner 已成功转让并离开团队',
-            'successor_id': successor_id,
-            'task_handling': task_handling
-        }), HTTP_OK
-    
-    else:
-        # 未指定继任者，系统自动指定副 Owner
-        deputy_id = team.deputy_owner_id
-        
-        if deputy_id:
-            # 有副 Owner，直接晋升
-            deputy_member = TeamMember.query.filter_by(
-                team_id=team.id, user_id=deputy_id, is_active=True
-            ).first()
-            
-            if deputy_member:
-                deputy_member.role = TeamRole.OWNER.value
-                team.owner_id = deputy_id
-                
-                # 原 Owner 离开
-                team_member.is_active = False
-                team_member.left_at = datetime.utcnow()
-                
-                db.session.commit()
-                
-                return jsonify({
-                    'message': '系统已自动指定副 Owner 为新 Owner',
-                    'successor_id': deputy_id,
-                    'is_system_assigned': True,
-                    'task_handling': task_handling
-                }), HTTP_OK
-        
-        # 没有副 Owner，从 Admin 中选择
-        admins = TeamMember.query.filter_by(
-            team_id=team.id, is_active=True, role=TeamRole.ADMIN.value
-        ).all()
-        
-        if admins:
-            # 选择第一个 Admin 作为新 Owner
-            new_owner = admins[0]
-            new_owner.role = TeamRole.OWNER.value
-            team.owner_id = new_owner.user_id
-            
-            team_member.is_active = False
-            team_member.left_at = datetime.utcnow()
-            
-            db.session.commit()
-            
-            return jsonify({
-                'message': f'系统已自动指定 Admin "{new_owner.user.username}" 为新 Owner',
-                'successor_id': new_owner.user_id,
-                'is_system_assigned': True,
-                'task_handling': task_handling
-            }), HTTP_OK
-        
-        # 没有任何可用的继任者，团队进入无 Owner 状态
-        # 标记团队为不活跃
-        team.is_active = False
-        team_member.is_active = False
-        team_member.left_at = datetime.utcnow()
-        
-        db.session.commit()
-        
-        return jsonify({
-            'message': '团队已无有效 Owner，团队已被冻结',
-            'is_frozen': True,
-            'task_handling': task_handling
-        }), HTTP_OK
+    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
 
 
 # 新增：设置副 Owner 接口
