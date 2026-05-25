@@ -18,6 +18,7 @@ from utils.constants import (
 )
 from utils.exceptions import NotFoundError, BusinessRuleError
 from services.utils import get_user_role_in_team
+from services.dependency_service import DependencyService
 
 class TaskService:
     # 冗余代码：角色查询已抽取到 services/utils.py，保留旧实现说明来源。
@@ -459,7 +460,7 @@ class TaskService:
 
     @staticmethod
     def _check_circular_dependency(task_id, depends_on_id):
-        raise BusinessRuleError("Dependency engine temporarily frozen")
+        DependencyService.has_circular_dependency(task_id, depends_on_id)
 
     @staticmethod
     def can_complete_task(task_id, user_id, route_team_id=None, is_personal=False):
