@@ -64,19 +64,21 @@ def update_task(task_id):
     if data.get('team_id') is not None:
         return jsonify({'error': '不可通过此接口将个人任务转移至团队'}), HTTP_BAD_REQUEST
     
-    # 检查状态变更
-    if data.get('status') == 'done':
-        can_complete, message = TaskService.can_complete_task(task_id, user_id, is_personal=True)
-        if not can_complete:
-            return jsonify({'error': message}), HTTP_BAD_REQUEST
-    
     try:
+        # 检查状态变更
+        if data.get('status') == 'done':
+            can_complete, message = TaskService.can_complete_task(task_id, user_id, is_personal=True)
+            if not can_complete:
+                return jsonify({'error': message}), HTTP_BAD_REQUEST
+
         updated_task = TaskService.update_task(task_id, user_id, data, is_personal=True)
         return jsonify(updated_task.to_dict()), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except BusinessRuleError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     except Exception as e:

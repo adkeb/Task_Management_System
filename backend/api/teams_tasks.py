@@ -61,19 +61,22 @@ def update_team_task(team_code, task_id):
     user_id = int(get_jwt_identity())
     data = request.get_json() or {}
     
-    if data.get('status') == 'done':
-        can_complete, message = TaskService.can_complete_task(task_id, user_id, route_team_id=team.id)
-        if not can_complete:
-            return jsonify({'error': message}), HTTP_BAD_REQUEST
-    
     data['team_id'] = team.id
     try:
+        # 检查状态变更
+        if data.get('status') == 'done':
+            can_complete, message = TaskService.can_complete_task(task_id, user_id, route_team_id=team.id)
+            if not can_complete:
+                return jsonify({'error': message}), HTTP_BAD_REQUEST
+
         updated_task = TaskService.update_task(task_id, user_id, data, route_team_id=team.id)
         return jsonify(updated_task.to_dict()), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except BusinessRuleError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     except Exception as e:

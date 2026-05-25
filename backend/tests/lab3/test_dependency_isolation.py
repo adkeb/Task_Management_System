@@ -269,13 +269,13 @@ class DependencyIsolationTestCase(unittest.TestCase):
                 headers=headers
             )
 
-            # 尝试 DONE A，应失败（API层can_complete_task抛出BusinessRuleError，被全局处理器捕获为500）
+            # 尝试 DONE A，应失败（BusinessRuleError 现在被捕获为 400）
             resp_fail = self.app.test_client().put(
                 f"/api/tasks/{a_id}",
                 json={"status": "done"},
                 headers=headers
             )
-            self.assertNotEqual(resp_fail.status_code, 200, "前置任务未完成时DONE应被拦截")
+            self.assertEqual(resp_fail.status_code, 400, "前置任务未完成时DONE应返回400")
 
             # 完成 C
             self.app.test_client().put(
