@@ -145,7 +145,7 @@ const TeamSpacePage = () => {
             await loadDependencies(taskId);
             return true;
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '添加依赖失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '添加依赖失败' });
             return false;
         }
     };
@@ -157,7 +157,7 @@ const TeamSpacePage = () => {
             await loadDependencies(taskId);
             return true;
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '移除依赖失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '移除依赖失败' });
             return false;
         }
     };
@@ -188,7 +188,7 @@ const TeamSpacePage = () => {
             setSelectedDeputy('');
             setPageNotice({ type: 'success', text: '副 Owner 设置成功' });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '设置失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '设置失败' });
         }
     };
 
@@ -199,7 +199,7 @@ const TeamSpacePage = () => {
             await loadDeputyOwner();
             setPageNotice({ type: 'success', text: '副 Owner 已移除' });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '移除失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '移除失败' });
         }
     };
 
@@ -212,7 +212,7 @@ const TeamSpacePage = () => {
             await refreshTeamData();
             setPageNotice({ type: 'success', text: `角色已更新为 ${newRole}` });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.message || "修改角色失败" });
+            setPageNotice({ type: 'error', text: err.data?.message || err.message || "修改角色失败" });
         }
     };
 
@@ -229,7 +229,7 @@ const TeamSpacePage = () => {
             await refreshTeamData();
             await fetchTeamTasks();
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '移除成员失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '移除成员失败' });
         }
         setMemberToRemove(null);
     };
@@ -243,7 +243,7 @@ const TeamSpacePage = () => {
             setPageNotice({ type: 'success', text: '已退出团队' });
             navigate('/teams');
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '退出团队失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '退出团队失败' });
         }
     };
 
@@ -260,7 +260,7 @@ const TeamSpacePage = () => {
                 navigate('/teams');
             }
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '操作失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '操作失败' });
         }
     };
 
@@ -279,7 +279,7 @@ const TeamSpacePage = () => {
             });
             navigate('/teams');
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '解散团队失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '解散团队失败' });
         }
     };
 
@@ -289,7 +289,7 @@ const TeamSpacePage = () => {
             await deleteTeam(teamId);
             navigate('/teams');
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除团队失败' });
+            setPageNotice({ type: 'error', text: err.data?.message || err.message || '删除团队失败' });
         }
     };
 
@@ -342,7 +342,7 @@ const TeamSpacePage = () => {
                 setTotalPages(tasksRes?.pages || 1);
             } catch (err) {
                 console.error("加载团队空间失败:", err);
-                setError(err.response?.data?.message || "无法加载团队数据");
+                setError(err.data?.message || err.message || "无法加载团队数据");
             } finally {
                 setIsLoading(false);
             }
@@ -388,7 +388,7 @@ const TeamSpacePage = () => {
             setTaskTags(tagsRes || []);
             setPageNotice({ type: 'success', text: '团队标签创建成功' });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '创建标签失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '创建标签失败' });
         } finally {
             setIsCreatingTag(false);
         }
@@ -402,7 +402,7 @@ const TeamSpacePage = () => {
             setTaskTags(tagsRes || []);
             setPageNotice({ type: 'success', text: '标签已删除' });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '删除标签失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '删除标签失败' });
         }
     };
 
@@ -494,7 +494,7 @@ const TeamSpacePage = () => {
             await fetchTeamTasks();
             setPageNotice({ type: 'success', text: '任务保存成功' });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.data?.error || err.response?.data?.message || '保存任务失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.data?.message || err.message || '保存任务失败' });
         }
     };
 
@@ -510,7 +510,7 @@ const TeamSpacePage = () => {
             await fetchTeamTasks();
             setPageNotice({ type: 'success', text: cascade ? '已级联删除依赖链上的所有任务' : '任务已删除' });
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.message || '删除任务失败' });
+            setPageNotice({ type: 'error', text: err.data?.message || err.message || '删除任务失败' });
         }
     };
 

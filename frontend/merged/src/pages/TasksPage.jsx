@@ -90,7 +90,7 @@ const TasksPage = () => {
             await loadDependencies(taskId);
             return true;
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '添加依赖失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '添加依赖失败' });
             return false;
         }
     };
@@ -101,7 +101,7 @@ const TasksPage = () => {
             await loadDependencies(taskId);
             return true;
         } catch (err) {
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '移除依赖失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '移除依赖失败' });
             return false;
         }
     };
@@ -341,7 +341,7 @@ const TasksPage = () => {
             }
         } catch (err) {
             console.error("删除失败", err);
-            setPageNotice({ type: 'error', text: err.response?.data?.error || '删除失败' });
+            setPageNotice({ type: 'error', text: err.data?.error || err.message || '删除失败' });
         }
     };
 
