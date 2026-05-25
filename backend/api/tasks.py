@@ -163,35 +163,14 @@ def get_task_stats():
 @tasks_bp.route('/<int:task_id>/dependencies', methods=['GET'])
 @jwt_required()
 def get_task_dependencies(task_id):
-    user_id = int(get_jwt_identity())
-    try:
-        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
-        return jsonify(task.get_dependency_tree()), HTTP_OK
-    except PermissionError as e:
-        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
-    except NotFoundError as e:
-        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
 
 @tasks_bp.route('/<int:task_id>/dependencies/<int:depends_on_id>', methods=['POST'])
 @jwt_required()
 def add_dependency(task_id, depends_on_id):
-    user_id = int(get_jwt_identity())
-    try:
-        TaskService.add_task_dependency(task_id, depends_on_id, user_id, is_personal=True)
-        return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
-    except (PermissionError, ValueError) as e:
-        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
-    except NotFoundError as e:
-        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
 
 @tasks_bp.route('/<int:task_id>/dependencies/<int:depends_on_id>', methods=['DELETE'])
 @jwt_required()
 def remove_dependency(task_id, depends_on_id):
-    user_id = int(get_jwt_identity())
-    try:
-        TaskService.remove_task_dependency(task_id, depends_on_id, user_id, is_personal=True)
-        return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
-    except (PermissionError, ValueError) as e:
-        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
-    except NotFoundError as e:
-        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    return jsonify({"error": "Dependency feature temporarily disabled"}), 503

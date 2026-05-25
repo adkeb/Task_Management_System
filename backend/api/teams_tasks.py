@@ -145,60 +145,18 @@ def get_team_tags(team_code):
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
 
-# 新增依赖管理接口
+# 新增依赖管理接口（已熔断）
 @teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies', methods=['GET'])
 @jwt_required()
 def get_team_task_dependencies(team_code, task_id):
-    team, error = _resolve_team(team_code)
-    if error:
-        return error
-    
-    user_id = int(get_jwt_identity())
-    try:
-        task = TaskService.get_task_by_id(task_id, user_id, route_team_id=team.id)
-        return jsonify(task.get_dependency_tree()), HTTP_OK
-    except PermissionError as e:
-        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
-    except NotFoundError as e:
-        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
 
 @teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies/<int:depends_on_id>', methods=['POST'])
 @jwt_required()
 def add_team_task_dependency(team_code, task_id, depends_on_id):
-    team, error = _resolve_team(team_code)
-    if error:
-        return error
-    
-    user_id = int(get_jwt_identity())
-    # 检查 Admin/Owner 权限
-    role = get_user_role_in_team(user_id, team.id)
-    if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
-        return jsonify({'error': '需要 Admin 或 Owner 权限'}), HTTP_FORBIDDEN
-    
-    try:
-        TaskService.add_task_dependency(task_id, depends_on_id, user_id, route_team_id=team.id)
-        return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
-    except (PermissionError, ValueError) as e:
-        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
-    except NotFoundError as e:
-        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
 
 @teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies/<int:depends_on_id>', methods=['DELETE'])
 @jwt_required()
 def remove_team_task_dependency(team_code, task_id, depends_on_id):
-    team, error = _resolve_team(team_code)
-    if error:
-        return error
-    
-    user_id = int(get_jwt_identity())
-    role = get_user_role_in_team(user_id, team.id)
-    if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
-        return jsonify({'error': '需要 Admin 或 Owner 权限'}), HTTP_FORBIDDEN
-    
-    try:
-        TaskService.remove_task_dependency(task_id, depends_on_id, user_id, route_team_id=team.id)
-        return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
-    except (PermissionError, ValueError) as e:
-        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
-    except NotFoundError as e:
-        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    return jsonify({"error": "Dependency feature temporarily disabled"}), 503
