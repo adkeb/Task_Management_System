@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import event
+from sqlalchemy import event, UniqueConstraint
 from enum import Enum
 from werkzeug.security import generate_password_hash, check_password_hash
 from .database import db
@@ -10,7 +10,8 @@ task_dependencies = db.Table(
     'task_dependencies',
     db.Column('task_id', db.Integer, db.ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True),
     db.Column('depends_on_id', db.Integer, db.ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True),
-    db.CheckConstraint('task_id != depends_on_id', name='no_self_dependency')
+    db.CheckConstraint('task_id != depends_on_id', name='no_self_dependency'),
+    UniqueConstraint('task_id', 'depends_on_id', name='uq_task_dependency')
 )
 
 class User(db.Model):
