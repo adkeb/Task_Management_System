@@ -77,7 +77,6 @@ class Team(db.Model):
     members = db.relationship('TeamMember', backref='team', cascade="all, delete-orphan")
     tasks = db.relationship('Task', backref='team', lazy=True, cascade="all, delete-orphan")
     tags = db.relationship('Tag', backref='team', lazy=True, cascade="all, delete-orphan")
-    elections = db.relationship('OwnerElection', backref='team', cascade="all, delete-orphan")
 
 class TeamMember(db.Model):
     __tablename__ = 'team_members'
