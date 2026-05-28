@@ -1,8 +1,12 @@
-# 任务管理系统 - Lab1 + Lab2
+# 任务管理系统 - Lab1 + Lab2 + Lab3
 
 ## 项目概述
 
-一个前后端分离的任务管理系统，完成 Lab1 和 Lab2 要求的功能。系统支持用户注册、登录和个人任务管理，实现了完整的认证授权机制和任务 CRUD 功能，并支持团队协作（基于 RBAC 角色权限管理）。Lab2 增量引入了团队创建、成员管理、角色权限控制、Owner 转让等功能。
+一个前后端分离的任务管理系统，完成 Lab1、Lab2 和 Lab3 要求的功能。系统支持用户注册、登录和个人任务管理，实现了完整的认证授权机制和任务 CRUD 功能，并支持团队协作（基于 RBAC 角色权限管理）。
+
+- **Lab1**：基础功能，用户注册登录与个人任务管理
+- **Lab2**：增量引入团队创建、成员管理、角色权限控制、Owner 转让等功能
+- **Lab3**：复杂业务规则下的需求分析与系统演化，引入任务依赖关系、成员生命周期管理、团队解散等高级功能
 
 ## 技术栈
 
@@ -30,19 +34,26 @@ Task_Management_System/
 │   ├── api/                    # API 接口层
 │   │   ├── auth.py            # 认证接口（注册/登录/me）
 │   │   ├── tags.py            # 个人标签管理接口
-│   │   ├── tasks.py           # 个人任务 CRUD 接口
+│   │   ├── tasks.py           # 个人任务 CRUD 接口（含依赖管理）
 │   │   ├── users.py           # 用户资料管理接口
-│   │   ├── teams.py           # 团队管理接口（创建/成员/RBAC）
-│   │   └── teams_tasks.py     # 团队任务 CRUD 接口
+│   │   ├── teams.py           # 团队管理接口（创建/成员/RBAC/解散/转让）
+│   │   └── teams_tasks.py     # 团队任务 CRUD 接口（含依赖管理）
 │   ├── db/                     # 数据库层
 │   │   ├── database.py        # SQLAlchemy 实例
-│   │   ├── models.py          # User/Team/TeamMember/Task/Tag 模型
+│   │   ├── models.py          # User/Team/TeamMember/Task/Tag 模型（含依赖关系表）
 │   │   ├── init_db.py         # 数据库初始化
 │   │   └── test_data.py       # 新用户默认标签数据
 │   ├── services/               # 业务逻辑层
-│   │   ├── task_service.py    # 任务核心逻辑（统一查询引擎）
+│   │   ├── task_service.py    # 任务核心逻辑（统一查询引擎、依赖处理、成员离队处理）
+│   │   ├── dependency_service.py # 依赖图服务（环路检测、作用域校验、DTO序列化）
 │   │   ├── tag_service.py     # 标签逻辑
 │   │   └── utils.py           # 辅助函数（用户团队角色查询）
+│   ├── tests/                  # 测试目录
+│   │   └── lab3/              # Lab3 专项测试
+│   │       ├── test_dependency_isolation.py      # 依赖隔离测试
+│   │       ├── test_member_leave.py              # 成员离开测试
+│   │       ├── test_owner_transfer_and_dissolve.py # Owner转让与团队解散测试
+│   │       └── test_team_dependency_permissions.py # 团队依赖权限测试
 │   ├── utils/                  # 工具层
 │   │   ├── constants.py       # 常量定义
 │   │   ├── exceptions.py      # 自定义异常
@@ -71,9 +82,12 @@ Task_Management_System/
 │   │   │   ├── TeamsPage.jsx   # 团队列表页
 │   │   │   └── TeamSpacePage.jsx # 团队工作空间
 │   │   ├── components/        # 公共组件
-│   │   │   ├── TaskCard.jsx   # 任务卡片
+│   │   │   ├── TaskCard.jsx   # 任务卡片（含依赖状态展示）
 │   │   │   ├── TaskModal.jsx  # 任务创建/编辑弹窗
 │   │   │   ├── TaskTags.jsx   # 标签管理组件
+│   │   │   ├── DependencyManager.jsx # 依赖关系管理组件
+│   │   │   ├── TaskDeleteConfirm.jsx # 任务删除确认组件
+│   │   │   ├── OwnerTransferModal.jsx # Owner转让弹窗组件
 │   │   │   ├── ProtectedRoute.jsx # 路由守卫
 │   │   │   └── ...            # 更多组件
 │   │   ├── constants/
@@ -99,13 +113,13 @@ Task_Management_System/
 cd backend
 
 # 安装依赖
-pip3 install -r requirements.txt
+pip3 install -r requirements.txt | pip install -r requirements.txt
 
 # 初始化数据库
-python3 db/init_db.py
+python3 db/init_db.py | python db/init_db.py
 
 # 启动服务
-python3 app.py
+python3 app.py | python app.py
 ```
 
 后端地址: `http://localhost:5000`
@@ -153,6 +167,10 @@ npm run dev
 | PUT | `/<id>` | 更新任务 | ✅ | `{title, description, status, priority, deadline, tag_id}` |
 | DELETE | `/<id>` | 删除任务 | ✅ | - |
 | GET | `/stats` | 任务统计（按状态/优先级/标签/过期） | ✅ | - |
+| GET | `/<id>/dependencies` | 获取任务依赖关系 | ✅ | - |
+| POST | `/<id>/dependencies/<depends_on_id>` | 添加前置依赖 | ✅ | - |
+| DELETE | `/<id>/dependencies/<depends_on_id>` | 移除前置依赖 | ✅ | - |
+| POST | `/dependencies/circular-check` | 检查循环依赖 | ✅ | `{task_id, depends_on_id}` |
 
 ### 2.3 标签接口 (`/api/tags`)
 
@@ -177,8 +195,12 @@ npm run dev
 | PUT | `/<team_code>/transfer` | 转让 Owner 权限（仅 Owner） | ✅ | `{user_id}` |
 | DELETE | `/<team_code>/members/<user_id>` | 移除成员（仅 Owner） | ✅ | - |
 | POST | `/<team_code>/leave` | 退出团队 | ✅ | - |
-| DELETE | `/<team_code>` | 删除团队（仅 Owner） | ✅ | - |
+| POST | `/<team_code>/leave-with-transfer` | Owner 转让并离开 | ✅ | `{successor_id}` (可选) |
+| DELETE | `/<team_code>/dissolve` | 解散团队（仅 Owner） | ✅ | - |
 | GET | `/<team_code>/available-members` | 搜索可邀请用户（仅 Owner） | ✅ | - |
+| PUT | `/<team_code>/deputy-owner` | 设置副 Owner（仅 Owner） | ✅ | `{deputy_owner_id}` |
+| GET | `/<team_code>/deputy-owner` | 获取副 Owner | ✅ | - |
+| DELETE | `/<team_code>/deputy-owner` | 移除副 Owner（仅 Owner） | ✅ | - |
 
 ### 2.5 团队任务接口 (`/api/teams/<team_code>/tasks`)
 
@@ -190,6 +212,10 @@ npm run dev
 | DELETE | `/<team_code>/tasks/<task_id>` | 删除团队任务（Owner/Admin） | ✅ | - |
 | GET | `/tasks/assigned` | 跨团队获取分配给自己的任务 | ✅ | - |
 | GET | `/<team_code>/tags` | 获取团队标签列表 | ✅ | - |
+| GET | `/<team_code>/tasks/<task_id>/dependencies` | 获取团队任务依赖关系 | ✅ | - |
+| POST | `/<team_code>/tasks/<task_id>/dependencies/<depends_on_id>` | 添加团队任务依赖（Admin/Owner） | ✅ | - |
+| DELETE | `/<team_code>/tasks/<task_id>/dependencies/<depends_on_id>` | 移除团队任务依赖（Admin/Owner） | ✅ | - |
+| POST | `/<team_code>/tasks/dependencies/circular-check` | 检查团队任务循环依赖 | ✅ | `{task_id, depends_on_id}` |
 
 ### 2.6 健康检查接口
 
@@ -226,6 +252,8 @@ npm run dev
     name: str,                  # 团队名称，64字符限制
     description: str,           # 团队描述，255字符限制
     owner_id: int,              # 创建者，外键关联 users.id
+    deputy_owner_id: int,       # 副 Owner（可选），外键关联 users.id
+    is_active: bool,            # 团队是否活跃（解散后为 False）
     created_at: datetime,       # 创建时间
     members: list[TeamMember],  # 团队成员（级联删除）
     tasks: list[Task],          # 团队任务（级联删除）
@@ -239,7 +267,9 @@ npm run dev
     user_id: int,               # 复合主键，外键关联 users.id
     team_id: int,               # 复合主键，外键关联 teams.id
     role: str,                  # 角色：owner / admin / member
+    is_active: bool,            # 是否活跃（离队后为 False）
     joined_at: datetime,        # 加入时间
+    left_at: datetime,          # 离队时间（可选）
     user: User                  # 反向关联用户
 }
 ```
@@ -259,7 +289,20 @@ npm run dev
     team_id: int,               # 团队归属，NULL 表示个人任务
     assignee_id: int,           # 执行者（团队任务），外键关联 users.id
     tag_id: int,                # 标签，外键关联 tags.id（删除标签时置空）
+    pending_reassign: bool,     # 是否等待重新分配（成员离队后为 True）
     is_overdue: bool            # 动态字段：基于当前 UTC 时间判定是否过期
+    dependencies: list[Task],   # 前置依赖任务列表
+    dependent_tasks: list[Task] # 后继依赖任务列表
+}
+```
+
+### task_dependencies 关联表
+```
+{
+    task_id: int,               # 任务ID，外键关联 tasks.id（级联删除）
+    depends_on_id: int,         # 前置任务ID，外键关联 tasks.id（级联删除）
+    # 约束：task_id != depends_on_id（禁止自环）
+    # 约束：(task_id, depends_on_id) 唯一
 }
 ```
 
@@ -277,185 +320,173 @@ npm run dev
 
 ### RBAC 角色权限
 
-| 角色 | 创建任务 | 更新任务 | 删除任务 | 管理成员 | 转让 Owner | 添加成员 |
-|------|----------|----------|----------|----------|------------|----------|
-| Owner | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Admin | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| Member | ❌ | 仅状态 | ❌ | ❌ | ❌ | ❌ |
+| 角色 | 创建任务 | 更新任务 | 删除任务 | 管理成员 | 转让 Owner | 添加成员 | 管理依赖 |
+|------|----------|----------|----------|----------|------------|----------|----------|
+| Owner | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Admin | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ |
+| Member | ❌ | 仅状态 | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 > Owner 转让：Owner 可将所有权转让给团队成员，转让后自身降级为 Admin，被转让方成为新的 Owner。团队中始终只有一个 Owner。
 
 ---
 
-## 四、前端登录页面设计
+## Lab3 功能说明
 
-### 4.1 页面概述
+### 一、任务依赖关系
 
-登录页面提供用户身份认证入口，支持新用户注册和已有用户登录。
+#### 1.1 功能概述
 
-### 4.2 路由配置
+系统支持任务间依赖关系的建立，用于表达任务的先后顺序约束。
 
-```jsx
-// 公开路由
-<Route path="/login" element={<Login />} />
-<Route path="/register" element={<Register />} />
+#### 1.2 依赖规则
 
-// 受保护路由（需登录）
-<Route path="/tasks" element={<ProtectedRoute><Task /></ProtectedRoute>} />
-<Route path="/panorama" element={<ProtectedRoute><PanoramaPage /></ProtectedRoute>} />
-<Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-<Route path="/teams" element={<ProtectedRoute><TeamsPage /></ProtectedRoute>} />
-<Route path="/teams/:teamId" element={<ProtectedRoute><TeamSpacePage /></ProtectedRoute>} />
-```
+| 规则 | 说明 |
+|------|------|
+| 作用域隔离 | 个人任务只能依赖同一用户的其他个人任务；团队任务只能依赖同一团队的其他任务 |
+| 禁止自环 | 任务不能依赖自身 |
+| 禁止循环 | 通过 DFS 算法检测，防止形成环路 |
+| 深度防御 | 依赖链最大深度限制为 20，防止无限递归 |
+| DONE 状态约束 | 存在未完成前置任务时，不能将任务标记为 DONE |
 
-### 4.3 核心功能
+#### 1.3 设计决策
+
+**选择多对多依赖模型**：
+- 一个任务可以依赖多个前置任务
+- 一个任务可以被多个后继任务依赖
+- 使用关联表 `task_dependencies` 实现
+
+**环路检测算法**：
+- 采用 DFS（深度优先搜索）算法
+- 从待添加的前置任务出发，沿后继链遍历
+- 若遍历过程中遇到当前任务，则形成环路
+
+### 二、删除任务时的依赖处理
+
+#### 2.1 策略选择
+
+**采用"有后继则阻断"策略**：
+
+| 场景 | 处理方式 |
+|------|----------|
+| 任务被其他任务依赖（有后继） | ❌ 禁止删除，抛出 BusinessRuleError |
+| 任务无后继依赖 | ✅ 清理前置关联后物理删除 |
+
+#### 2.2 选择理由
+
+1. **数据一致性**：避免删除任务后导致依赖链断裂
+2. **用户体验**：明确提示用户需要先解除后继依赖
+3. **审计追溯**：删除操作记录审计日志
+
+### 三、团队成员离开与移除
+
+#### 3.1 功能支持
+
+| 操作 | 说明 |
+|------|------|
+| Owner 移除成员 | Owner 可将 Member 或 Admin 移出团队 |
+| 成员主动离开 | Member 或 Admin 可主动离开团队 |
+| 权限失效 | 离开后无法访问或操作该团队任务 |
+
+#### 3.2 任务处理策略
+
+**采用"未完成任务退回公海池"策略**：
+
+| 任务状态 | 处理方式 |
+|----------|----------|
+| 已完成 (DONE) | 保留原 assignee_id 供审计 |
+| 未完成 (PENDING/IN_PROGRESS) | assignee_id 置空，退回公海池 |
+| pending_reassign 标记 | 设置为 True，标识需要重新分配 |
+
+#### 3.3 选择理由
+
+1. **任务连续性**：未完成任务不会因成员离开而丢失
+2. **灵活性**：Owner 可以重新分配任务给其他成员
+3. **审计保留**：已完成任务保留原负责人记录
+
+### 四、Owner 离开与团队解散
+
+#### 4.1 Owner 离开策略
+
+**采用"转让所有权后离开"策略**：
+
+| 场景 | 处理方式 |
+|------|----------|
+| Owner 想离开团队 | 必须先转让所有权 |
+| 转让方式 | 手动指定继任者 或 自动选择（副 Owner > Admin > Member） |
+| 转让后 | 原 Owner 降级为 Member 并离队 |
+
+#### 4.2 团队解散策略
+
+**采用"任务转为个人任务"策略**：
+
+| 数据类型 | 处理方式 |
+|----------|----------|
+| 团队任务 | team_id 置空，转为个人任务 |
+| 任务标签 | 添加"解散团队任务"特殊标签 |
+| 成员关系 | 所有成员 is_active 设为 False |
+| 团队状态 | is_active 设为 False |
+
+#### 4.3 选择理由
+
+1. **数据保留**：团队任务不会因解散而丢失
+2. **可追溯**：通过特殊标签标识原团队任务
+3. **Owner 保护**：防止 Owner 直接离开导致团队无主
+
+### 五、前端功能扩展
+
+#### 5.1 任务详情页
 
 | 功能 | 说明 |
 |------|------|
-| 用户登录 | 用户名 + 密码，成功后存储 token 并跳转 |
-| 用户注册 | 表单验证 + 提交注册，成功后跳转登录 |
-| 表单验证 | 实时验证用户名/密码格式 |
-| 错误提示 | 统一的错误消息展示 |
-| 路由守卫 | 未登录访问受保护页面自动跳转登录 |
+| 前置任务展示 | 显示当前任务依赖的所有前置任务 |
+| 后继任务展示 | 显示依赖当前任务的所有后继任务 |
+| DONE 状态提示 | 前置任务未完成时，给出合理提示 |
 
-### 4.4 表单验证规则
-
-```javascript
-// 用户名：4-20位字母/数字/下划线
-const USERNAME_REGEX = /^[a-zA-Z0-9_]{4,20}$/;
-
-// 密码：6-64位，必须包含字母和数字
-const PASSWORD_REGEX = /^(?=.*[a-zA-Z])(?=.*\d).{6,64}$/;
-```
-
-### 4.5 登录流程
-
-```
-用户输入凭证
-    ↓
-前端格式验证
-    ↓
-调用 POST /api/auth/login
-    ↓
-后端验证 → 失败 → 显示错误提示
-    ↓ 成功
-存储 token 到 localStorage
-    ↓
-跳转到 /tasks 任务页面
-```
-
-### 4.6 Token 管理
-
-- **存储位置**: `localStorage`
-- **自动注入**: Axios 请求拦截器自动添加 `Authorization` 头
-- **过期处理**: 401 响应自动清除 token 并跳转登录页
-
----
-
-## 五、前端任务页面设计
-
-### 5.1 页面概述
-
-任务管理页面是系统的核心功能界面，提供任务的完整生命周期管理，支持个人任务和团队任务。
-
-### 5.2 功能清单
+#### 5.2 团队空间
 
 | 功能 | 说明 |
 |------|------|
-| 任务列表 | 卡片式布局，个人任务页混合展示个人任务和分配的团队任务 |
-| 创建任务 | 模态框表单，支持标题、描述、状态、优先级、截止时间、标签 |
-| 编辑任务 | 模态框回填数据，支持修改 |
-| 删除任务 | 确认弹窗，防止误删 |
-| 全景视图 | 展示任务分布及总体统计数据 |
-| 任务分页 | 卡片式布局确保大数据量下的页面性能 |
-| 管理模式 | 在列表直接编辑任务或批量删除 |
-| 自定义标签 | 支持为任务分配颜色标签 |
-| 过滤排序 | 提供基于状态、优先级、标签及时间的实时筛选 |
-| 个人信息管理 | 支持用户修改昵称、头像及个人简介 |
-| 团队协作 | 创建/管理团队，分配任务，RBAC 权限控制 |
+| 依赖关系管理 | Admin/Owner 可为团队任务管理依赖关系 |
+| 成员移除 | Owner 可移除团队成员 |
+| 主动离开 | Member/Admin 可主动离开团队 |
+| 团队解散 | Owner 可解散团队 |
+| 副 Owner 管理 | 设置/移除副 Owner |
 
-### 5.3 状态/优先级映射
+#### 5.3 组件说明
 
-**任务状态**:
+| 组件 | 说明 |
+|------|------|
+| `DependencyManager` | 依赖关系管理组件，支持添加/移除依赖、环路检测 |
+| `TaskDeleteConfirm` | 任务删除确认组件，展示后继依赖警告 |
+| `OwnerTransferModal` | Owner 转让弹窗，支持手动/自动选择继任者 |
 
-| 后端值 | 显示文本 | 样式 |
-|--------|----------|------|
-| `pending` | 待处理 | 黄色标签 |
-| `in_progress` | 进行中 | 蓝色标签 |
-| `done` | 已完成 | 绿色标签 |
+### 六、技术实现亮点
 
-**任务优先级**:
+#### 6.1 依赖图服务 (DependencyService)
 
-| 后端值 | 显示文本 | 样式 |
-|--------|----------|------|
-| `low` | 低 | 绿色标签 |
-| `medium` | 中 | 蓝色标签 |
-| `high` | 高 | 红色标签 |
-
-### 5.4 API 调用封装
-
-```javascript
-// 请求拦截器自动注入 token
-service.interceptors.request.use((config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-        config.headers['Authorization'] = `Bearer ${token}`;
-    }
-    return config;
-});
-
-// 响应拦截器统一错误处理
-service.interceptors.response.use(
-    (response) => response.data,
-    (error) => {
-        const message = error.response?.data?.message || '网络繁忙';
-        return Promise.reject({ message, status: error.response?.status });
-    }
-);
+```python
+class DependencyService:
+    # 图基础接口：获取前置/后继任务
+    # DFS 环路检测：含深度防御（MAX_DEPTH=20）
+    # 作用域安全校验：个人/团队任务隔离
+    # DTO 序列化：前端可消费的依赖树结构
 ```
 
-### 5.5 数据流程
+#### 6.2 悲观锁机制
 
-```
-页面加载
-    ↓
-检查 localStorage 是否有 token
-    ↓ 无 token
-跳转登录页
-    ↓ 有 token
-调用 GET /api/auth/me 获取用户信息
-    ↓
-调用 GET /api/tasks 获取任务列表（含分配的团队任务）
-    ↓
-渲染任务卡片
-    ↓
-用户操作 → 调用对应 API → 刷新列表
+```python
+# 使用 SELECT FOR UPDATE 锁定任务及前置节点
+# 在同一事务内完成验证和状态更新
+# 防止并发场景下的状态不一致
 ```
 
-### 5.6 安全措施
+#### 6.3 幽灵数据过滤
 
-- **XSS 防护**: 动态内容使用 `textContent` 或 React 自动转义
-- **认证保护**: 所有任务操作需要有效 token
-- **数据隔离**: 后端验证用户只能访问自己的任务
-- **401 处理**: Token 过期自动清除并跳转登录
-- **RBAC**: 团队任务按角色权限控制操作范围
-
----
-
-## 六、架构说明
-
-### Blueprint + Service 模式
-
-后端采用 **Blueprint + Service** 分层架构：
-
-- **Blueprint 层**（`api/`）：处理 HTTP 路由、请求参数解析、响应格式化和异常捕获
-- **Service 层**（`services/`）：包含所有业务逻辑和权限校验
-
-个人任务和团队任务共享同一套 Service（`TaskService`），通过 `is_personal` 和 `route_team_id` 参数控制作用域。个人任务路由（`/api/tasks`）拒绝携带 `team_id` 的请求，团队任务路由（`/api/teams/<id>/tasks`）从 URL 注入 `team_id`。
-
-### 标签作用域隔离
-
-标签分为个人标签（`user_id`）和团队标签（`team_id`）两种作用域。个人标签不能分配给团队任务，团队标签不能分配给个人任务。同一用户/团队下标签名唯一。
+```python
+# 自动过滤已解散团队的任务
+# 通过 Team.is_active 字段判断
+# 确保用户不会看到无效数据
+```
 
 ---
 
@@ -466,3 +497,4 @@ service.interceptors.response.use(
 | 1.0 | 2024-03-31 | Lab1 初始版本，完成基础功能 |
 | 1.1 | 2026-04-27 | 合并 develop + newfuction 分支，新增团队协作功能（RBAC）、团队任务管理、统一查询引擎 |
 | 1.2 | 2026-04-29 | 注册团队蓝图、补充模型字段、团队 ID 改为 7 位编号、新增 Owner 转让、删除团队、退出团队功能 |
+| 2.0 | 2026-05-27 | Lab3 版本，引入任务依赖关系、成员生命周期管理、团队解散、副 Owner 等高级功能 |

@@ -43,10 +43,11 @@ export const updateTaskApi = (id, data) => {
 /**
  * 删除单个任务
  */
-export const deleteTaskApi = (id) => {
+export const deleteTaskApi = (id, cascade = false) => {
   return request({
     url: `/tasks/${id}`,
-    method: 'delete'
+    method: 'delete',
+    data: { cascade }
   });
 };
 
@@ -72,5 +73,35 @@ export const getTaskStatsApi = () => {
   return request({
     url: '/tasks/stats',
     method: 'get'
+  });
+};
+
+// 新增依赖管理 API
+export const getTaskDependenciesApi = (taskId) => {
+  return request({
+    url: `/tasks/${taskId}/dependencies`,
+    method: 'get'
+  });
+};
+
+export const addTaskDependencyApi = (taskId, dependsOnId) => {
+  return request({
+    url: `/tasks/${taskId}/dependencies/${dependsOnId}`,
+    method: 'post'
+  });
+};
+
+export const removeTaskDependencyApi = (taskId, dependsOnId) => {
+  return request({
+    url: `/tasks/${taskId}/dependencies/${dependsOnId}`,
+    method: 'delete'
+  });
+};
+
+export const checkCircularDependencyApi = (taskId, dependsOnId) => {
+  return request({
+    url: '/tasks/dependencies/circular-check',
+    method: 'post',
+    data: { task_id: taskId, depends_on_id: dependsOnId }
   });
 };

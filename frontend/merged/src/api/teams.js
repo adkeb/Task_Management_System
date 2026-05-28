@@ -127,8 +127,8 @@ export function updateTeamTask(teamId, taskId, taskData, params = {}) {
  * @param {number|string} taskId
  * @returns {Promise}
  */
-export function deleteTeamTask(teamId, taskId) {
-  return request.delete(`/teams/${teamId}/tasks/${taskId}`);
+export function deleteTeamTask(teamCode, taskId, cascade = false) {
+  return request.delete(`/teams/${teamCode}/tasks/${taskId}`, { data: { cascade } });
 }
 
 /**
@@ -145,8 +145,8 @@ export function deleteTeam(teamId) {
  * @param {number|string} teamId
  * @returns {Promise}
  */
-export function leaveTeam(teamId) {
-  return request.post(`/teams/${teamId}/leave`);
+export function leaveTeam(teamCode) {
+  return request.post(`/teams/${teamCode}/leave`);
 }
 
 /**
@@ -155,8 +155,8 @@ export function leaveTeam(teamId) {
  * @param {number|string} userId
  * @returns {Promise}
  */
-export function removeTeamMember(teamId, userId) {
-  return request.delete(`/teams/${teamId}/members/${userId}`);
+export function removeTeamMember(teamCode, userId) {
+  return request.delete(`/teams/${teamCode}/members/${userId}`);
 }
 
 /**
@@ -167,4 +167,48 @@ export function removeTeamMember(teamId, userId) {
  */
 export function transferOwnership(teamId, data) {
   return request.put(`/teams/${teamId}/transfer`, data);
+}
+
+// 新增 Owner 离开接口
+export function ownerLeaveWithTransfer(teamCode, successorId = null) {
+  const data = successorId ? { successor_id: successorId } : {};
+  return request.post(`/teams/${teamCode}/leave-with-transfer`, data);
+}
+
+// 新增解散团队接口
+export function dissolveTeam(teamCode) {
+  return request.delete(`/teams/${teamCode}/dissolve`);
+}
+
+// 新增副 Owner 管理接口
+export function setDeputyOwner(teamCode, deputyOwnerId) {
+  return request.put(`/teams/${teamCode}/deputy-owner`, { deputy_owner_id: deputyOwnerId });
+}
+
+export function getDeputyOwner(teamCode) {
+  return request.get(`/teams/${teamCode}/deputy-owner`);
+}
+
+export function removeDeputyOwner(teamCode) {
+  return request.delete(`/teams/${teamCode}/deputy-owner`);
+}
+
+// 新增团队任务依赖管理接口
+export function getTeamTaskDependencies(teamCode, taskId) {
+  return request.get(`/teams/${teamCode}/tasks/${taskId}/dependencies`);
+}
+
+export function addTeamTaskDependency(teamCode, taskId, dependsOnId) {
+  return request.post(`/teams/${teamCode}/tasks/${taskId}/dependencies/${dependsOnId}`);
+}
+
+export function removeTeamTaskDependency(teamCode, taskId, dependsOnId) {
+  return request.delete(`/teams/${teamCode}/tasks/${taskId}/dependencies/${dependsOnId}`);
+}
+
+export function checkTeamTaskCircularDependency(teamCode, taskId, dependsOnId) {
+  return request.post(`/teams/${teamCode}/tasks/dependencies/circular-check`, {
+    task_id: taskId,
+    depends_on_id: dependsOnId
+  });
 }

@@ -1,10 +1,18 @@
-from datetime import datetime
-from sqlalchemy import event
+from datetime import datetime, timezone
+from sqlalchemy import event, UniqueConstraint
 from enum import Enum
 from werkzeug.security import generate_password_hash, check_password_hash
 from .database import db
 from .test_data import INITIAL_TAGS, INITIAL_TEAM_TAGS
 from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR, DEFAULT_STATUS, DEFAULT_PRIORITY
+
+task_dependencies = db.Table(
+    'task_dependencies',
+    db.Column('task_id', db.Integer, db.ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True),
+    db.Column('depends_on_id', db.Integer, db.ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True),
+    db.CheckConstraint('task_id != depends_on_id', name='no_self_dependency'),
+    UniqueConstraint('task_id', 'depends_on_id', name='uq_task_dependency')
+)
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -50,20 +58,26 @@ class TeamRole(str, Enum):
     ADMIN = "admin"
     MEMBER = "member"
     
+    def to_dict(self):
+        return {"role": self.value}
+
 class Team(db.Model):
     __tablename__ = 'teams'
     id = db.Column(db.Integer, primary_key=True)
-    code = db.Column(db.String(7), unique=True, nullable=False)  # 7 位团队编号
+    code = db.Column(db.String(7), unique=True, nullable=False)
     name = db.Column(db.String(64), nullable=False)
     description = db.Column(db.String(255), default='')
     owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    deputy_owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)  # 副 Owner
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    is_active = db.Column(db.Boolean, default=True)
     
-    # 建立与成员的关联
+    # 关系
+    owner = db.relationship('User', foreign_keys=[owner_id])
+    deputy_owner = db.relationship('User', foreign_keys=[deputy_owner_id])
     members = db.relationship('TeamMember', backref='team', cascade="all, delete-orphan")
-    # 建立与任务的关联
     tasks = db.relationship('Task', backref='team', lazy=True, cascade="all, delete-orphan")
-    tags = db.relationship('Tag', backref='team', lazy=True, cascade="all, delete-orphan") # 团队标签集：由 Owner 维护
+    tags = db.relationship('Tag', backref='team', lazy=True, cascade="all, delete-orphan")
 
 class TeamMember(db.Model):
     __tablename__ = 'team_members'
@@ -71,7 +85,9 @@ class TeamMember(db.Model):
     team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), primary_key=True)
     role = db.Column(db.String(20), default=TeamRole.MEMBER.value, nullable=False)
     joined_at = db.Column(db.DateTime, default=datetime.utcnow)
-    
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    left_at = db.Column(db.DateTime, nullable=True)
+
     # 建立与用户的关联，方便反向查询用户在哪些团队
     user = db.relationship('User', backref=db.backref('team_memberships', cascade="all, delete-orphan"))
 
@@ -106,7 +122,7 @@ class Task(db.Model):
     tag_ref = db.relationship('Tag', backref='associated_tasks')
 
     def to_dict(self):
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         # 如果有截止日期，且未完成，且当前时间已过截止日期，则判定为过期
         is_overdue = self.deadline is not None and self.status != 'done' and self.deadline < now
         return {
@@ -133,6 +149,16 @@ class Task(db.Model):
             'team_code': self.team.code if self.team else None,
             'team_name': self.team.name if self.team else None,
         }
+    pending_reassign = db.Column(db.Boolean, default=False)
+
+    dependencies = db.relationship(
+        'Task',
+        secondary=task_dependencies,
+        primaryjoin=id == task_dependencies.c.task_id,
+        secondaryjoin=id == task_dependencies.c.depends_on_id,
+        backref=db.backref('dependent_tasks', lazy='dynamic'),
+        lazy='dynamic'
+    )
     
 class Tag(db.Model):
     __tablename__ = 'tags'

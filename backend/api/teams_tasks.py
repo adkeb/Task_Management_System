@@ -1,10 +1,12 @@
 # api/teams.py (针对团队任务的部分)
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from db.models import Team
+from db.models import Team, TeamRole
 from services.task_service import TaskService
 from services.tag_service import TagService
-from utils.exceptions import NotFoundError
+from services.utils import get_user_role_in_team
+from utils.exceptions import NotFoundError, BusinessRuleError
+from db import db
 from utils.constants import (
     HTTP_OK,
     HTTP_BAD_REQUEST,
@@ -19,10 +21,12 @@ teams_tasks_bp = Blueprint('teams_tasks', __name__)
 
 
 def _resolve_team(team_code):
-    """通过 code 解析团队，返回 (team, error_response)"""
+    """通过 code 解析团队（自动拦截已解散团队 → 403）。"""
     team = Team.query.filter_by(code=team_code).first()
     if not team:
         return None, (jsonify({'error': 'Team not found'}), HTTP_NOT_FOUND)
+    if not team.is_active:
+        return None, (jsonify({'error': '团队已解散，无法访问'}), HTTP_FORBIDDEN)
     return team, None
 
 
@@ -53,22 +57,30 @@ def update_team_task(team_code, task_id):
     team, error = _resolve_team(team_code)
     if error:
         return error
-
+    
     user_id = int(get_jwt_identity())
     data = request.get_json() or {}
-
+    
     data['team_id'] = team.id
-
     try:
+        # 检查状态变更
+        if data.get('status') == 'done':
+            can_complete, message = TaskService.can_complete_task(task_id, user_id, route_team_id=team.id)
+            if not can_complete:
+                return jsonify({'error': message}), HTTP_BAD_REQUEST
+
         updated_task = TaskService.update_task(task_id, user_id, data, route_team_id=team.id)
         return jsonify(updated_task.to_dict()), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except BusinessRuleError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
-
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
 @teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>', methods=['DELETE'])
 @jwt_required()
@@ -76,18 +88,20 @@ def delete_team_task(team_code, task_id):
     team, error = _resolve_team(team_code)
     if error:
         return error
-
+    
     user_id = int(get_jwt_identity())
+    
     try:
-        TaskService.delete_task(task_id, user_id, route_team_id=team.id)
-        return jsonify({'message': '删除成功'}), HTTP_OK
+        result = TaskService.delete_task_with_dependencies(task_id, user_id, route_team_id=team.id)
+        return jsonify(result), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
     except ValueError as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
-
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
 @teams_tasks_bp.route('/<team_code>/tasks', methods=['GET'])
 @jwt_required()
@@ -138,3 +152,85 @@ def get_team_tags(team_code):
         return jsonify([t.to_dict() for t in tags]), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+
+# 依赖管理接口
+@teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies', methods=['GET'])
+@jwt_required()
+def get_team_task_dependencies(team_code, task_id):
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, route_team_id=team.id)
+        from services.dependency_service import DependencyService
+        return jsonify(DependencyService.serialize_dependency_tree(task)), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+
+@teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies/<int:depends_on_id>', methods=['POST'])
+@jwt_required()
+def add_team_task_dependency(team_code, task_id, depends_on_id):
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+    user_id = int(get_jwt_identity())
+    role = get_user_role_in_team(user_id, team.id)
+    if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
+        return jsonify({'error': '需要 Admin 或 Owner 权限'}), HTTP_FORBIDDEN
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, route_team_id=team.id)
+        dep = TaskService.get_task_by_id(depends_on_id, user_id, route_team_id=team.id)
+        from services.dependency_service import DependencyService
+        DependencyService.validate_dependency_scope(task, dep)
+        DependencyService.has_circular_dependency(task.id, dep.id)
+        task.dependencies.append(dep)
+        db.session.commit()
+        return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
+    except (PermissionError, ValueError, BusinessRuleError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+
+@teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/dependencies/<int:depends_on_id>', methods=['DELETE'])
+@jwt_required()
+def remove_team_task_dependency(team_code, task_id, depends_on_id):
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+    user_id = int(get_jwt_identity())
+    role = get_user_role_in_team(user_id, team.id)
+    if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
+        return jsonify({'error': '需要 Admin 或 Owner 权限'}), HTTP_FORBIDDEN
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, route_team_id=team.id)
+        dep = TaskService.get_task_by_id(depends_on_id, user_id, route_team_id=team.id)
+        task.dependencies.remove(dep)
+        db.session.commit()
+        return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
+    except (PermissionError, ValueError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+
+@teams_tasks_bp.route('/<team_code>/tasks/dependencies/circular-check', methods=['POST'])
+@jwt_required()
+def check_team_circular(team_code):
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+    user_id = int(get_jwt_identity())
+    data = request.get_json() or {}
+    try:
+        task = TaskService.get_task_by_id(data['task_id'], user_id, route_team_id=team.id)
+        dep = TaskService.get_task_by_id(data['depends_on_id'], user_id, route_team_id=team.id)
+        from services.dependency_service import DependencyService
+        DependencyService.validate_dependency_scope(task, dep)
+        DependencyService.has_circular_dependency(task.id, dep.id)
+        return jsonify({'has_circular': False}), HTTP_OK
+    except Exception as e:
+        return jsonify({'has_circular': True, 'reason': str(e)}), HTTP_OK

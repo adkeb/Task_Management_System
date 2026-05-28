@@ -1,9 +1,12 @@
 # services/task_service.py
 import math
-from db.models import Task, TeamMember, TeamRole, Tag
+from db.models import Task, TeamMember, TeamRole, Tag, Team
 from db import db
-from datetime import datetime
+from datetime import datetime, timezone
+import logging
 from sqlalchemy import case, nullslast
+
+logger = logging.getLogger(__name__)
 from sqlalchemy.orm import joinedload
 from utils.constants import (
     DEFAULT_STATUS,
@@ -16,8 +19,9 @@ from utils.constants import (
     TaskStatus,
     TaskPriority,
 )
-from utils.exceptions import NotFoundError
+from utils.exceptions import NotFoundError, BusinessRuleError
 from services.utils import get_user_role_in_team
+from services.dependency_service import DependencyService
 
 class TaskService:
     # 冗余代码：角色查询已抽取到 services/utils.py，保留旧实现说明来源。
@@ -265,6 +269,20 @@ class TaskService:
         if 'tag_id' in update_data:
             TaskService._validate_tag_scope(update_data['tag_id'], user_id, task.team_id)
 
+        # DONE 状态切换前的悲观锁拦截（与写入在同一事务内）
+        if 'status' in update_data and update_data['status'] == TaskStatus.DONE:
+            TaskService._lock_and_verify_done(task)
+
+        # 反向完成阻塞：DONE → 非DONE 时检查后继任务
+        if 'status' in update_data and task.status == TaskStatus.DONE and update_data['status'] != TaskStatus.DONE:
+            successors = DependencyService.get_successors(task.id)
+            done_successors = [s for s in successors if s.status == TaskStatus.DONE]
+            if done_successors:
+                titles = ", ".join(f"#{s.id} {s.title}" for s in done_successors)
+                raise BusinessRuleError(
+                    f"无法回退状态：存在 {len(done_successors)} 个已完成的后继任务依赖此任务（{titles}）"
+                )
+
         # 执行更新
         if 'title' in update_data:
             task.title = update_data['title']
@@ -281,7 +299,7 @@ class TaskService:
         if 'assignee_id' in update_data:
             task.assignee_id = update_data['assignee_id']
 
-        task.updated_at = datetime.utcnow()
+        task.updated_at = datetime.now(timezone.utc)
         db.session.commit()
         
         return task
@@ -291,7 +309,11 @@ class TaskService:
         """
         通用分页查询引擎
         filters: dict，包含 team_id, assignee_id, user_id(creator) 等过滤条件
+
+        自动剥离已解散团队的任务（幽灵数据过滤）。
         """
+        from db.models import Team as TeamModel
+
         # 基础查询与预加载标签
         query = Task.query.options(joinedload(Task.tag_ref))
 
@@ -301,8 +323,15 @@ class TaskService:
                 query = query.filter(Task.team_id.is_(None)) # 个人任务
             else:
                 query = query.filter(Task.team_id == filters['team_id']) # 特定团队任务
-        
-        if 'assignee_id' in filters: 
+        else:
+            # 全局视图：自动过滤已解散团队的任务
+            query = query.outerjoin(
+                TeamModel, TeamModel.id == Task.team_id
+            ).filter(
+                (Task.team_id.is_(None)) | (TeamModel.is_active == True)
+            )
+
+        if 'assignee_id' in filters:
             query = query.filter(Task.assignee_id == filters['assignee_id'])
 
         if 'membership_user_id' in filters:
@@ -417,3 +446,228 @@ class TaskService:
 
         result = TaskService._get_tasks_filtered(filters)
         return result
+    
+    # ==================== 依赖管理方法 ====================
+
+    @staticmethod
+    def add_task_dependency(task_id, depends_on_id, user_id, route_team_id=None, is_personal=False):
+        """添加前置依赖"""
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
+        depends_on = TaskService.get_task_by_id(depends_on_id, user_id, is_personal, route_team_id)
+        
+        # 验证依赖范围
+        if task.team_id is None and depends_on.team_id is not None:
+            raise ValueError("个人任务不能依赖团队任务")
+        if task.team_id is not None and depends_on.team_id != task.team_id:
+            raise ValueError("团队任务只能依赖同一团队的任务")
+        if task.team_id is None and depends_on.user_id != user_id:
+            raise ValueError("个人任务只能依赖自己的其他任务")
+        if task.id == depends_on.id:
+            raise ValueError("任务不能依赖自身")
+        
+        # 检查循环依赖
+        if TaskService._check_circular_dependency(task_id, depends_on_id):
+            raise ValueError("添加此依赖将导致循环依赖")
+        
+        task.dependencies.append(depends_on)
+        db.session.commit()
+        return True
+
+    @staticmethod
+    def remove_task_dependency(task_id, depends_on_id, user_id, route_team_id=None, is_personal=False):
+        """移除前置依赖"""
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
+        depends_on = TaskService.get_task_by_id(depends_on_id, user_id, is_personal, route_team_id)
+        
+        if depends_on in task.dependencies:
+            task.dependencies.remove(depends_on)
+            db.session.commit()
+        else:
+            raise ValueError("依赖关系不存在")
+        return True
+
+    @staticmethod
+    def _check_circular_dependency(task_id, depends_on_id):
+        DependencyService.has_circular_dependency(task_id, depends_on_id)
+
+    @staticmethod
+    def can_complete_task(task_id, user_id, route_team_id=None, is_personal=False):
+        """悲观锁校验：锁死当前任务及所有前置节点，穿透检查 DONE 条件。
+
+        使用 SELECT FOR UPDATE 在同一事务内锁住涉及的所有行，
+        防范 A 校验通过 → B 修改前置 → A 提交 DONE 的竞态窗口。
+        """
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
+
+        # 悲观锁：锁死当前任务记录
+        locked_task = (
+            Task.query
+            .filter_by(id=task.id)
+            .with_for_update()
+            .first()
+        )
+
+        if locked_task is None:
+            raise NotFoundError("任务不存在")
+
+        # 收集所有前置任务 ID 并锁死
+        predecessor_ids = [dep.id for dep in locked_task.dependencies.all()]
+
+        locked_predecessors = []
+        if predecessor_ids:
+            locked_predecessors = (
+                Task.query
+                .filter(Task.id.in_(predecessor_ids))
+                .with_for_update()
+                .all()
+            )
+
+        # 穿透校验：所有前置任务必须为 DONE
+        incomplete = [t for t in locked_predecessors if t.status != TaskStatus.DONE]
+        if incomplete:
+            titles = ", ".join(f"#{t.id} {t.title}" for t in incomplete)
+            raise BusinessRuleError(
+                f"存在未完成的前置任务，无法将当前任务切为完成状态: {titles}"
+            )
+
+        return True, "可以完成"
+
+    @staticmethod
+    def _lock_and_verify_done(task):
+        """悲观锁校验：锁死当前任务及所有前置节点，验证 DONE 条件。
+
+        此方法与 update_task 在同一 db.session 事务内执行，
+        SELECT FOR UPDATE 锁持续到 commit/rollback 为止。
+        """
+        predecessor_ids = [dep.id for dep in task.dependencies.all()]
+        if not predecessor_ids:
+            return
+
+        locked = (
+            Task.query
+            .filter(Task.id.in_(predecessor_ids))
+            .with_for_update()
+            .all()
+        )
+
+        incomplete = [t for t in locked if t.status != TaskStatus.DONE]
+        if incomplete:
+            titles = ", ".join(f"#{t.id} {t.title}" for t in incomplete)
+            raise BusinessRuleError(
+                f"存在未完成的前置任务，无法将当前任务切为完成状态: {titles}"
+            )
+
+    # ==================== 删除任务处理 ====================
+
+    @staticmethod
+    def _get_or_create_special_tag(user_id, team_id, tag_name, tag_color="#9e9e9e"):
+        """获取或创建特殊标签"""
+        if team_id:
+            tag = Tag.query.filter_by(team_id=team_id, name=tag_name).first()
+        else:
+            tag = Tag.query.filter_by(user_id=user_id, name=tag_name).first()
+        
+        if not tag:
+            tag = Tag(name=tag_name, color=tag_color, user_id=user_id if not team_id else None, team_id=team_id if team_id else None)
+            db.session.add(tag)
+            db.session.flush()
+        return tag
+
+    @staticmethod
+    def delete_task_with_dependencies(task_id, user_id, is_personal=False, route_team_id=None):
+        """限制删除策略：有后继则阻断，无后继则安全断开前置并删除。
+
+        规则：
+        1. 出度 > 0（被后继依赖）→ 严格禁止删除，抛出 BusinessRuleError
+        2. 无后继 → 清理 task_dependencies 前置关联 → 物理删除任务
+        3. 写入审计日志以供追溯
+        """
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal, route_team_id)
+
+        # 权限检查
+        if task.team_id:
+            role = get_user_role_in_team(user_id, task.team_id)
+            if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
+                raise PermissionError("只有团队拥有者或管理员可以删除任务")
+        else:
+            if task.user_id != user_id:
+                raise PermissionError("无权删除他人的个人任务")
+
+        # 检查出度：存在后继依赖则阻断
+        successors = DependencyService.get_successors(task_id)
+        if successors:
+            raise BusinessRuleError(
+                "该任务仍被其他后继任务依赖，无法直接删除，请先在后继任务中解绑依赖链"
+            )
+
+        # 清理前置依赖关联行
+        predecessors = task.dependencies.all()
+        if predecessors:
+            for pred in predecessors:
+                task.dependencies.remove(pred)
+
+        logger.warning(
+            "AUDIT_LOG: Task [%s] '%s' deleted (user=%s, team=%s). "
+            "Predecessors detached: %s. "
+            "Check for potential orphan semantic paths.",
+            task.id, task.title, user_id, task.team_id,
+            [p.id for p in predecessors],
+        )
+
+        db.session.delete(task)
+        db.session.commit()
+        return {"deleted_task_id": task.id, "detached_predecessors": [p.id for p in predecessors]}
+
+    # ==================== 成员离开处理 ====================
+
+    @staticmethod
+    def handle_member_leave_team(team_id, user_id, is_owner_leaving=False):
+        """成员离队状态解耦：
+        - 已完成 (DONE) 任务保留原 assignee_id 供审计。
+        - 未完成 (PENDING/IN_PROGRESS) 任务 assignee_id 置 NULL 退回公海池。
+        - 仅 Owner 可调用 is_owner_leaving=True（需先转让或解散）。
+        """
+        team = db.session.get(Team, team_id)
+        if not team:
+            raise NotFoundError("团队不存在")
+
+        # Owner 逃逸硬限制
+        if not is_owner_leaving and team.owner_id == user_id:
+            raise BusinessRuleError(
+                "团队 Owner 不能直接离队，请先转让所有权或解散团队"
+            )
+
+        # 未完成任务：置空 assignee，退回公海池
+        unfinished = Task.query.filter(
+            Task.team_id == team_id,
+            Task.assignee_id == user_id,
+            Task.status != 'done'
+        ).all()
+
+        unassigned_ids = []
+        for task in unfinished:
+            task.assignee_id = None
+            task.pending_reassign = True
+            unassigned_ids.append(task.id)
+
+        return {
+            'unassigned_count': len(unassigned_ids),
+            'unassigned_task_ids': unassigned_ids,
+        }
+
+    # ==================== 团队解散处理 ====================
+
+    @staticmethod
+    def handle_team_dissolution(team_id, owner_id):
+        """团队解散：任务转为个人任务"""
+        team_tasks = Task.query.filter_by(team_id=team_id).all()
+        dissolved_tag = TaskService._get_or_create_special_tag(owner_id, None, '解散团队任务', "#795548")
+        
+        converted = []
+        for task in team_tasks:
+            task.team_id = None
+            task.assignee_id = None
+            task.tag_id = dissolved_tag.id
+            converted.append(task.id)
+
+        return {'converted_tasks': converted, 'count': len(converted)}

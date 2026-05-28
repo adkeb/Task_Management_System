@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手动测试清单 - 任务管理系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "微软雅黑", sans-serif;
+            background-color: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 960px;
+            margin: 0 auto;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+            overflow: hidden;
+        }
+
+        /* 头部 */
+        .header {
+            background: #2563eb;
+            color: #fff;
+            padding: 32px 40px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+        }
+
+        .header .subtitle {
+            font-size: 14px;
+            opacity: 0.9;
+            margin-top: 4px;
+        }
+
+        .header .date {
+            font-size: 13px;
+            opacity: 0.85;
+            margin-top: 12px;
+            display: inline-block;
+            background: rgba(255,255,255,0.15);
+            padding: 4px 14px;
+            border-radius: 20px;
+        }
+
+        /* 内容区 */
+        .content {
+            padding: 32px 40px;
+        }
+
+        /* 测试点卡片 */
+        .test-case {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            margin-bottom: 28px;
+            overflow: hidden;
+            transition: box-shadow 0.2s;
+        }
+
+        .test-case:hover {
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+        }
+
+        .test-case-header {
+            background: #f1f5f9;
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .test-case-id {
+            display: inline-block;
+            background: #2563eb;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 6px;
+            margin-right: 12px;
+            min-width: 42px;
+            text-align: center;
+        }
+
+        .test-case-title {
+            font-size: 17px;
+            font-weight: 600;
+            color: #1e293b;
+        }
+
+        .test-case-actions {
+            display: flex;
+            gap: 14px;
+            align-items: center;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            user-select: none;
+            padding: 4px 10px;
+            border-radius: 6px;
+            transition: background 0.15s;
+        }
+
+        .checkbox-group:hover {
+            background: #e2e8f0;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: #2563eb;
+        }
+
+        .pass-label { color: #16a34a; font-weight: 500; }
+        .fail-label { color: #dc2626; font-weight: 500; }
+
+        .test-case-body {
+            padding: 20px 24px;
+        }
+
+        .section {
+            margin-bottom: 16px;
+        }
+
+        .section:last-child {
+            margin-bottom: 0;
+        }
+
+        .section-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .section-label::before {
+            content: "";
+            display: inline-block;
+            width: 3px;
+            height: 14px;
+            background: #2563eb;
+            border-radius: 2px;
+        }
+
+        .precondition {
+            background: #eff6ff;
+            border-left: 3px solid #2563eb;
+            padding: 12px 16px;
+            border-radius: 0 8px 8px 0;
+            font-size: 14px;
+            color: #1e40af;
+        }
+
+        .steps {
+            counter-reset: step;
+            list-style: none;
+        }
+
+        .steps li {
+            position: relative;
+            padding-left: 36px;
+            margin-bottom: 10px;
+            font-size: 14px;
+            color: #334155;
+            min-height: 24px;
+        }
+
+        .steps li::before {
+            counter-increment: step;
+            content: counter(step);
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 24px;
+            height: 24px;
+            background: #f1f5f9;
+            color: #2563eb;
+            font-size: 12px;
+            font-weight: 700;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #cbd5e1;
+        }
+
+        .expected {
+            background: #f0fdf4;
+            border-left: 3px solid #16a34a;
+            padding: 12px 16px;
+            border-radius: 0 8px 8px 0;
+            font-size: 14px;
+            color: #166534;
+        }
+
+        .expected ul {
+            margin-left: 18px;
+            margin-top: 6px;
+        }
+
+        .expected ul li {
+            margin-bottom: 4px;
+        }
+
+        /* 备注区域 */
+        .notes {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px dashed #cbd5e1;
+        }
+
+        .notes-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #64748b;
+            margin-bottom: 6px;
+        }
+
+        .notes textarea {
+            width: 100%;
+            min-height: 60px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 13px;
+            color: #475569;
+            resize: vertical;
+            background: #fafafa;
+        }
+
+        .notes textarea:focus {
+            outline: none;
+            border-color: #2563eb;
+            background: #fff;
+        }
+
+        /* 底部总结 */
+        .summary {
+            background: #f8fafc;
+            border-top: 2px solid #e2e8f0;
+            padding: 28px 40px;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+
+        .summary-item {
+            text-align: center;
+            min-width: 100px;
+        }
+
+        .summary-number {
+            font-size: 32px;
+            font-weight: 700;
+            color: #1e293b;
+            line-height: 1;
+        }
+
+        .summary-label {
+            font-size: 13px;
+            color: #64748b;
+            margin-top: 6px;
+        }
+
+        .summary-pass .summary-number { color: #16a34a; }
+        .summary-fail .summary-number { color: #dc2626; }
+        .summary-rate .summary-number { color: #2563eb; }
+
+        .signature {
+            padding: 20px 40px 32px;
+            text-align: right;
+            font-size: 13px;
+            color: #64748b;
+        }
+
+        .signature-line {
+            display: inline-block;
+            width: 160px;
+            border-bottom: 1px solid #94a3b8;
+            margin-left: 8px;
+            margin-right: 8px;
+        }
+
+        /* 打印优化 */
+        @media print {
+            body {
+                background: #fff;
+                padding: 0;
+            }
+
+            .container {
+                box-shadow: none;
+                border-radius: 0;
+                max-width: 100%;
+            }
+
+            .test-case {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .notes textarea {
+                background: transparent;
+                border: 1px solid #ccc;
+            }
+        }
+
+        /* 响应式 */
+        @media (max-width: 640px) {
+            .header, .content, .summary, .signature {
+                padding-left: 20px;
+                padding-right: 20px;
+            }
+
+            .test-case-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 12px;
+            }
+
+            .test-case-actions {
+                width: 100%;
+                justify-content: flex-end;
+            }
+
+            .summary {
+                flex-direction: column;
+                gap: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>手动测试清单</h1>
+            <div class="subtitle">任务管理系统 · Lab3 前端与权限测试</div>
+            <div class="date">测试日期：2026年5月25日</div>
+        </div>
+
+        <div class="content">
+            <!-- B1 -->
+            <div class="test-case">
+                <div class="test-case-header">
+                    <div>
+                        <span class="test-case-id">B1</span>
+                        <span class="test-case-title">团队空间中 Member 角色的依赖管理权限</span>
+                    </div>
+                    <div class="test-case-actions">
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="pass-check">
+                            <span class="pass-label">通过</span>
+                        </label>
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="fail-check">
+                            <span class="fail-label">失败</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="test-case-body">
+                    <div class="section">
+                        <div class="section-label">前置条件</div>
+                        <div class="precondition">用 Member 角色账号登录，进入团队空间</div>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">操作步骤</div>
+                        <ol class="steps">
+                            <li>打开任意团队任务的详情弹窗</li>
+                            <li>查看依赖管理区域（DependencyManager 组件）</li>
+                            <li>观察"添加前置任务"按钮状态</li>
+                        </ol>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">预期结果</div>
+                        <div class="expected">
+                            Member 角色看不到"添加前置任务"按钮或按钮处于禁用（置灰）状态；只有 Owner/Admin 才能看到可点击的操作按钮
+                        </div>
+                    </div>
+                    <div class="notes">
+                        <div class="notes-label">测试备注</div>
+                        <textarea placeholder="在此记录实际测试结果、发现问题或截图说明..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- B2 -->
+            <div class="test-case">
+                <div class="test-case-header">
+                    <div>
+                        <span class="test-case-id">B2</span>
+                        <span class="test-case-title">DependencyManager 组件多前置/后继渲染</span>
+                    </div>
+                    <div class="test-case-actions">
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="pass-check">
+                            <span class="pass-label">通过</span>
+                        </label>
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="fail-check">
+                            <span class="fail-label">失败</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="test-case-body">
+                    <div class="section">
+                        <div class="section-label">前置条件</div>
+                        <div class="precondition">准备一个有多个前置任务和多个后继任务的任务</div>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">操作步骤</div>
+                        <ol class="steps">
+                            <li>打开该任务的详情/依赖管理弹窗</li>
+                            <li>查看"前置任务"列表</li>
+                            <li>查看"后继任务"列表</li>
+                        </ol>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">预期结果</div>
+                        <div class="expected">
+                            所有前置和后继任务正确显示在列表中，数量正确，每项可展示任务标题和状态
+                        </div>
+                    </div>
+                    <div class="notes">
+                        <div class="notes-label">测试备注</div>
+                        <textarea placeholder="在此记录实际测试结果、发现问题或截图说明..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- B3 -->
+            <div class="test-case">
+                <div class="test-case-header">
+                    <div>
+                        <span class="test-case-id">B3</span>
+                        <span class="test-case-title">全景视图过滤已解散团队任务</span>
+                    </div>
+                    <div class="test-case-actions">
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="pass-check">
+                            <span class="pass-label">通过</span>
+                        </label>
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="fail-check">
+                            <span class="fail-label">失败</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="test-case-body">
+                    <div class="section">
+                        <div class="section-label">前置条件</div>
+                        <div class="precondition">有一个已解散的团队（其中有若干任务）；用原团队成员账号登录</div>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">操作步骤</div>
+                        <ol class="steps">
+                            <li>进入全景视图页面（PanoramaPage）</li>
+                            <li>浏览所有显示的任务</li>
+                        </ol>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">预期结果</div>
+                        <div class="expected">
+                            全景视图中不应出现已解散团队的任务，只显示个人任务和活跃团队的任务
+                        </div>
+                    </div>
+                    <div class="notes">
+                        <div class="notes-label">测试备注</div>
+                        <textarea placeholder="在此记录实际测试结果、发现问题或截图说明..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- B4 -->
+            <div class="test-case">
+                <div class="test-case-header">
+                    <div>
+                        <span class="test-case-id">B4</span>
+                        <span class="test-case-title">未指派任务的前端展示</span>
+                    </div>
+                    <div class="test-case-actions">
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="pass-check">
+                            <span class="pass-label">通过</span>
+                        </label>
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="fail-check">
+                            <span class="fail-label">失败</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="test-case-body">
+                    <div class="section">
+                        <div class="section-label">前置条件</div>
+                        <div class="precondition">团队中有一个 assignee_id 为 NULL 的任务（可通过成员离队产生）</div>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">操作步骤</div>
+                        <ol class="steps">
+                            <li>进入团队空间</li>
+                            <li>找到未指派的任务卡片</li>
+                        </ol>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">预期结果</div>
+                        <div class="expected">
+                            未指派任务应有明显的视觉标记（如"待指派"徽章、特殊颜色或图标），与已指派任务有明显区别
+                        </div>
+                    </div>
+                    <div class="notes">
+                        <div class="notes-label">测试备注</div>
+                        <textarea placeholder="在此记录实际测试结果、发现问题或截图说明..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- B5 -->
+            <div class="test-case">
+                <div class="test-case-header">
+                    <div>
+                        <span class="test-case-id">B5</span>
+                        <span class="test-case-title">团队解散后前端路由处理</span>
+                    </div>
+                    <div class="test-case-actions">
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="pass-check">
+                            <span class="pass-label">通过</span>
+                        </label>
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="fail-check">
+                            <span class="fail-label">失败</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="test-case-body">
+                    <div class="section">
+                        <div class="section-label">前置条件</div>
+                        <div class="precondition">团队已被解散；用原团队成员账号登录</div>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">操作步骤</div>
+                        <ol class="steps">
+                            <li>尝试通过直接 URL 访问已解散团队的空间页面</li>
+                            <li>尝试从团队列表中查找已解散团队</li>
+                        </ol>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">预期结果</div>
+                        <div class="expected">
+                            <ul>
+                                <li>直接访问 URL 时显示友好的错误提示（如"团队已解散"或重定向）</li>
+                                <li>团队列表中不显示已解散的团队</li>
+                                <li>不应出现白屏或未处理的错误</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="notes">
+                        <div class="notes-label">测试备注</div>
+                        <textarea placeholder="在此记录实际测试结果、发现问题或截图说明..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- B6 -->
+            <div class="test-case">
+                <div class="test-case-header">
+                    <div>
+                        <span class="test-case-id">B6</span>
+                        <span class="test-case-title">删除有后继依赖任务时的前端错误提示</span>
+                    </div>
+                    <div class="test-case-actions">
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="pass-check">
+                            <span class="pass-label">通过</span>
+                        </label>
+                        <label class="checkbox-group">
+                            <input type="checkbox" class="fail-check">
+                            <span class="fail-label">失败</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="test-case-body">
+                    <div class="section">
+                        <div class="section-label">前置条件</div>
+                        <div class="precondition">任务 B 被任务 A 依赖（A 的前置是 B）</div>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">操作步骤</div>
+                        <ol class="steps">
+                            <li>尝试删除任务 B</li>
+                            <li>观察系统反馈</li>
+                        </ol>
+                    </div>
+                    <div class="section">
+                        <div class="section-label">预期结果</div>
+                        <div class="expected">
+                            前端应显示清晰的错误提示，如"该任务仍被其他后继任务依赖，请先解除依赖关系后再删除"，而非通用错误信息
+                        </div>
+                    </div>
+                    <div class="notes">
+                        <div class="notes-label">测试备注</div>
+                        <textarea placeholder="在此记录实际测试结果、发现问题或截图说明..."></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="summary">
+            <div class="summary-item">
+                <div class="summary-number" id="total-count">6</div>
+                <div class="summary-label">总测试数</div>
+            </div>
+            <div class="summary-item summary-pass">
+                <div class="summary-number" id="pass-count">0</div>
+                <div class="summary-label">通过数</div>
+            </div>
+            <div class="summary-item summary-fail">
+                <div class="summary-number" id="fail-count">0</div>
+                <div class="summary-label">失败数</div>
+            </div>
+            <div class="summary-item summary-rate">
+                <div class="summary-number" id="pass-rate">0%</div>
+                <div class="summary-label">通过率</div>
+            </div>
+        </div>
+
+        <div class="signature">
+            测试人员签名：<span class="signature-line"></span>
+            日期：<span class="signature-line"></span>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            function updateSummary() {
+                const cases = document.querySelectorAll('.test-case');
+                let pass = 0, fail = 0;
+                cases.forEach(function(tc) {
+                    const p = tc.querySelector('.pass-check').checked;
+                    const f = tc.querySelector('.fail-check').checked;
+                    if (p) pass++;
+                    else if (f) fail++;
+                });
+                document.getElementById('pass-count').textContent = pass;
+                document.getElementById('fail-count').textContent = fail;
+                const total = cases.length;
+                const rate = total === 0 ? 0 : Math.round((pass / total) * 100);
+                document.getElementById('pass-rate').textContent = rate + '%';
+            }
+
+            document.querySelectorAll('.pass-check, .fail-check').forEach(function(cb) {
+                cb.addEventListener('change', function() {
+                    const group = this.closest('.test-case-actions');
+                    const passCb = group.querySelector('.pass-check');
+                    const failCb = group.querySelector('.fail-check');
+                    if (this.classList.contains('pass-check') && this.checked) {
+                        failCb.checked = false;
+                    } else if (this.classList.contains('fail-check') && this.checked) {
+                        passCb.checked = false;
+                    }
+                    updateSummary();
+                });
+            });
+        })();
+    </script>
+</body>
+</html>

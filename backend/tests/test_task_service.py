@@ -26,6 +26,7 @@ class TaskServiceUpdateTestCase(unittest.TestCase):
             team_id=10,
             assignee_id=2,
             updated_at=None,
+            dependencies=SimpleNamespace(all=lambda: []),
         )
 
     @patch('services.task_service.db.session.commit')

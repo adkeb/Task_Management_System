@@ -1,4 +1,5 @@
 import random
+import datetime
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from db.database import db
@@ -6,6 +7,7 @@ from db.models import User, Team, TeamMember, Task, TeamRole
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_
 from services.tag_service import TagService
+from services.task_service import TaskService
 from utils.constants import (
     HTTP_OK,
     HTTP_CREATED,
@@ -80,19 +82,30 @@ def _serialize_member(member):
 
 
 def resolve_team_by_code(team_code):
-    """通过 team_code 查找团队，返回 (team, error_msg)"""
+    """通过 team_code 查找团队，已解散团队返回 None + error。
+
+    Returns:
+        (team, error_msg) — team 为 None 时 error_msg 非空。
+    """
     team = Team.query.filter_by(code=team_code).first()
     if not team:
         return None, 'Team not found'
+    if not team.is_active:
+        return None, 'Team has been dissolved'
     return team, None
 
 
 def check_team_permission(team_id, user_id, required_role=None):
-    """检查用户在团队中的权限"""
-    team_member = TeamMember.query.filter_by(team_id=team_id, user_id=user_id).first()
+    """检查用户在团队中的权限（DB-Driven 实时反查 is_active 状态）。"""
+    team_member = TeamMember.query.filter_by(
+        team_id=team_id, user_id=user_id
+    ).first()
 
     if not team_member:
         return None, "User is not a member of this team"
+
+    if not team_member.is_active:
+        return None, "User has left or been removed from this team"
 
     if required_role == TeamRole.OWNER.value and team_member.role != TeamRole.OWNER.value:
         return None, "Only team owner can perform this action"
@@ -104,9 +117,14 @@ def check_team_permission(team_id, user_id, required_role=None):
 
 
 def _get_team_from_code(team_code, user_id, required_role=None):
-    """通过 code 解析团队并检查权限，返回 (team, team_member, error)"""
+    """通过 code 解析团队并检查权限，返回 (team, team_member, error)。
+
+    已解散团队 → HTTP_FORBIDDEN；不存在 → HTTP_NOT_FOUND。
+    """
     team, error = resolve_team_by_code(team_code)
     if error:
+        if 'dissolved' in error.lower():
+            return None, None, error
         return None, None, error
 
     team_member, error = check_team_permission(team.id, user_id, required_role)
@@ -167,21 +185,27 @@ def create_team():
 @teams_bp.route('', methods=['GET'])
 @jwt_required()
 def get_user_teams():
-    """获取当前用户加入的所有团队"""
+    """获取当前用户加入的所有活跃团队（过滤已解散团队与已离队记录）。"""
     current_user_id = _current_user_id()
 
-    memberships = TeamMember.query.filter_by(user_id=current_user_id).all()
+    memberships = (
+        TeamMember.query
+        .filter_by(user_id=current_user_id, is_active=True)
+        .all()
+    )
 
     teams = []
     for membership in memberships:
         team = membership.team
+        if not team.is_active:
+            continue
         teams.append({
             'id': team.code,
             'name': team.name,
             'description': team.description,
             'role': membership.role,
             'created_at': team.created_at.isoformat() if team.created_at else None,
-            'member_count': TeamMember.query.filter_by(team_id=team.id).count()
+            'member_count': TeamMember.query.filter_by(team_id=team.id, is_active=True).count()
         })
 
     return jsonify({'teams': teams}), HTTP_OK
@@ -196,9 +220,10 @@ def get_team_details(team_code):
 
     team, team_member, error = _get_team_from_code(team_code, current_user_id)
     if error:
-        return _error(error, HTTP_FORBIDDEN if team else HTTP_NOT_FOUND)
+        dissolved = 'dissolved' in error.lower() if error else False
+        return _error(error, HTTP_FORBIDDEN if (team or dissolved) else HTTP_NOT_FOUND)
 
-    members = TeamMember.query.filter_by(team_id=team.id).all()
+    members = TeamMember.query.filter_by(team_id=team.id, is_active=True).all()
     member_list = [_serialize_member(member) for member in members]
 
     return jsonify({
@@ -246,7 +271,14 @@ def add_team_member(team_code):
 
     existing_member = TeamMember.query.filter_by(team_id=team.id, user_id=user.id).first()
     if existing_member:
-        return _error('User is already a member of this team', HTTP_BAD_REQUEST)
+        if existing_member.is_active:
+            return _error('User is already a member of this team', HTTP_BAD_REQUEST)
+        # 曾被移除/离队，重新激活
+        existing_member.is_active = True
+        existing_member.role = TeamRole.MEMBER.value
+        existing_member.left_at = None
+        db.session.commit()
+        return jsonify({'message': 'Member re-invited successfully', 'member': {'id': user.id, 'username': user.username, 'email': user.email, 'role': TeamRole.MEMBER.value}}), HTTP_OK
 
     new_member = TeamMember(
         team_id=team.id,
@@ -375,79 +407,55 @@ def transfer_ownership(team_code):
 @teams_bp.route('/<team_code>/members/<int:user_id>', methods=['DELETE'])
 @jwt_required()
 def remove_team_member(team_code, user_id):
-    """Owner移除团队成员"""
     current_user_id = _current_user_id()
-
     team, _, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
     if error:
         return _error(error, HTTP_FORBIDDEN)
-
+    
     if user_id == current_user_id:
-        return _error('Cannot remove yourself from the team', HTTP_BAD_REQUEST)
-
-    team_member = TeamMember.query.filter_by(team_id=team.id, user_id=user_id).first()
+        return _error('不能移出自己', HTTP_BAD_REQUEST)
+    
+    team_member = TeamMember.query.filter_by(team_id=team.id, user_id=user_id, is_active=True).first()
     if not team_member:
-        return _error('User is not a member of this team', HTTP_NOT_FOUND)
-
+        return _error('用户不是团队成员', HTTP_NOT_FOUND)
+    
     if team_member.role == TeamRole.OWNER.value:
-        return _error('Cannot remove team owner', HTTP_BAD_REQUEST)
-
-    try:
-        Task.query.filter_by(team_id=team.id, assignee_id=user_id).update({'assignee_id': None})
-        db.session.delete(team_member)
-        db.session.commit()
-
-        return jsonify({'message': 'Member removed successfully'}), HTTP_OK
-
-    except Exception:
-        db.session.rollback()
-        return _error('Failed to remove member', HTTP_SERVER_ERROR)
-
+        return _error('不能移出团队所有者', HTTP_BAD_REQUEST)
+    
+    # 处理任务转交
+    task_handling = TaskService.handle_member_leave_team(team.id, user_id)
+    
+    team_member.is_active = False
+    team_member.left_at = datetime.datetime.now(datetime.timezone.utc)
+    db.session.commit()
+    
+    return jsonify({'message': '成员已移除', 'task_handling': task_handling}), HTTP_OK
 
 # 7. 退出团队（成员主动退出）
 @teams_bp.route('/<team_code>/leave', methods=['POST'])
 @jwt_required()
 def leave_team(team_code):
-    """成员主动退出团队"""
     current_user_id = _current_user_id()
-
     team, team_member, error = _get_team_from_code(team_code, current_user_id)
     if error:
         return _error(error, HTTP_FORBIDDEN if team else HTTP_NOT_FOUND)
-
+    
     if team_member.role == TeamRole.OWNER.value:
-        return _error('Owner cannot leave. Transfer ownership or delete team first', HTTP_BAD_REQUEST)
+        return _error('Owner 不能直接退出，请使用转让接口', HTTP_BAD_REQUEST)
+    
+    task_handling = TaskService.handle_member_leave_team(team.id, current_user_id)
+    
+    team_member.is_active = False
+    team_member.left_at = datetime.datetime.now(datetime.timezone.utc)
+    db.session.commit()
+    
+    return jsonify({'message': '已退出团队', 'task_handling': task_handling}), HTTP_OK
 
-    try:
-        Task.query.filter_by(team_id=team.id, assignee_id=current_user_id).update({'assignee_id': None})
-        db.session.delete(team_member)
-        db.session.commit()
-        return jsonify({'message': 'Left team successfully'}), HTTP_OK
-
-    except Exception:
-        db.session.rollback()
-        return _error('Failed to leave team', HTTP_SERVER_ERROR)
-
-
-# 8. 删除团队（只有Owner可以）
+# 8. 删除团队（已降级为 410 — 物理删除已废弃，请使用 dissolve）
 @teams_bp.route('/<team_code>', methods=['DELETE'])
 @jwt_required()
 def delete_team(team_code):
-    """Owner删除整个团队"""
-    current_user_id = _current_user_id()
-
-    team, _, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
-    if error:
-        return _error(error, HTTP_FORBIDDEN)
-
-    try:
-        db.session.delete(team)
-        db.session.commit()
-        return jsonify({'message': 'Team deleted successfully'}), HTTP_OK
-
-    except Exception:
-        db.session.rollback()
-        return _error('Failed to delete team', HTTP_SERVER_ERROR)
+    return jsonify({"error": "Team deletion deprecated. Use dissolve instead."}), 410
 
 
 # 9. 获取可添加的成员列表（搜索非团队成员的用户）
@@ -554,3 +562,177 @@ def delete_team_tag_route(team_code, tag_id):
         return _error(str(e), HTTP_FORBIDDEN)
     except ValueError as e:
         return _error(str(e), HTTP_BAD_REQUEST)
+
+
+
+@teams_bp.route('/<team_code>/leave-with-transfer', methods=['POST'])
+@jwt_required()
+def owner_leave_with_transfer(team_code):
+    """Owner 转让所有权并离开，可指定继任者或自动选择。"""
+    current_user_id = _current_user_id()
+
+    team, team_member, error = _get_team_from_code(
+        team_code, current_user_id, required_role=TeamRole.OWNER.value
+    )
+    if error:
+        return _error(error, HTTP_FORBIDDEN)
+
+    data = request.get_json() or {}
+    successor_id = data.get('successor_id')
+
+    # 处理 Owner 名下未完成任务（允许 Owner 离队）
+    try:
+        task_handling = TaskService.handle_member_leave_team(team.id, current_user_id, is_owner_leaving=True)
+    except Exception as e:
+        return _error(str(e), HTTP_BAD_REQUEST)
+
+    if successor_id:
+        try:
+            successor_id = int(successor_id)
+        except (TypeError, ValueError):
+            return _error('successor_id must be an integer', HTTP_BAD_REQUEST)
+
+        successor = TeamMember.query.filter_by(
+            team_id=team.id, user_id=successor_id, is_active=True
+        ).first()
+        if not successor:
+            return _error('继任者必须是团队的有效成员', HTTP_BAD_REQUEST)
+
+        successor.role = TeamRole.OWNER.value
+        team.owner_id = successor_id
+    else:
+        # 自动选择继任者：副 Owner > Admin > 普通成员
+        successor = None
+        if team.deputy_owner_id:
+            successor = TeamMember.query.filter_by(
+                team_id=team.id, user_id=team.deputy_owner_id, is_active=True
+            ).first()
+        if not successor:
+            successor = TeamMember.query.filter_by(
+                team_id=team.id, is_active=True
+            ).filter(
+                TeamMember.role == TeamRole.ADMIN.value,
+                TeamMember.user_id != current_user_id
+            ).first()
+        if not successor:
+            successor = TeamMember.query.filter_by(
+                team_id=team.id, is_active=True
+            ).filter(
+                TeamMember.user_id != current_user_id
+            ).first()
+
+        if not successor:
+            return _error('团队中没有其他活跃成员可供转让，请先解散团队', HTTP_BAD_REQUEST)
+        successor.role = TeamRole.OWNER.value
+        team.owner_id = successor.user_id
+
+    # 原 Owner 离队
+    team_member.is_active = False
+    team_member.left_at = datetime.datetime.now(datetime.timezone.utc)
+    team_member.role = TeamRole.MEMBER.value
+
+    db.session.commit()
+
+    return jsonify({
+        'message': '所有权转让成功，已离开团队',
+        'successor_id': team.owner_id,
+        'task_handling': task_handling,
+    }), HTTP_OK
+
+
+# 新增：设置副 Owner 接口
+@teams_bp.route('/<team_code>/deputy-owner', methods=['PUT'])
+@jwt_required()
+def set_deputy_owner(team_code):
+    """Owner 设置副 Owner（可以是 Admin 或 Member）"""
+    current_user_id = _current_user_id()
+
+    team, _, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
+    if error:
+        return _error(error, HTTP_FORBIDDEN)
+
+    data = request.get_json() or {}
+    deputy_id = data.get('deputy_owner_id')
+    
+    if not deputy_id:
+        return _error('deputy_owner_id is required', HTTP_BAD_REQUEST)
+    
+    try:
+        deputy_id = int(deputy_id)
+    except (TypeError, ValueError):
+        return _error('deputy_owner_id must be an integer', HTTP_BAD_REQUEST)
+    
+    if deputy_id == current_user_id:
+        return _error('不能将自己设为副 Owner', HTTP_BAD_REQUEST)
+    
+    deputy = TeamMember.query.filter_by(team_id=team.id, user_id=deputy_id, is_active=True).first()
+    if not deputy:
+        return _error('目标用户不是团队有效成员', HTTP_NOT_FOUND)
+    
+    team.deputy_owner_id = deputy_id
+    
+    db.session.commit()
+    
+    return jsonify({
+        'message': f'已设置 {deputy.user.username} 为副 Owner',
+        'deputy_owner_id': deputy_id,
+        'deputy_owner_name': deputy.user.username
+    }), HTTP_OK
+
+
+# 新增：获取副 Owner
+@teams_bp.route('/<team_code>/deputy-owner', methods=['GET'])
+@jwt_required()
+def get_deputy_owner(team_code):
+    """获取团队副 Owner"""
+    current_user_id = _current_user_id()
+    
+    team, _, error = _get_team_from_code(team_code, current_user_id)
+    if error:
+        return _error(error, HTTP_FORBIDDEN if team else HTTP_NOT_FOUND)
+    
+    deputy = None
+    if team.deputy_owner_id:
+        deputy_user = User.query.get(team.deputy_owner_id)
+        if deputy_user:
+            deputy = {
+                'id': deputy_user.id,
+                'username': deputy_user.username,
+                'nickname': deputy_user.nickname
+            }
+    
+    return jsonify({'deputy_owner': deputy}), HTTP_OK
+
+
+# 新增：移除副 Owner
+@teams_bp.route('/<team_code>/deputy-owner', methods=['DELETE'])
+@jwt_required()
+def remove_deputy_owner(team_code):
+    """移除副 Owner"""
+    current_user_id = _current_user_id()
+
+    team, _, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
+    if error:
+        return _error(error, HTTP_FORBIDDEN)
+    
+    team.deputy_owner_id = None
+    db.session.commit()
+    
+    return jsonify({'message': '副 Owner 已移除'}), HTTP_OK
+
+# 新增解散团队接口
+@teams_bp.route('/<team_code>/dissolve', methods=['DELETE'])
+@jwt_required()
+def dissolve_team(team_code):
+    current_user_id = _current_user_id()
+    team, _, error = _get_team_from_code(team_code, current_user_id, required_role=TeamRole.OWNER.value)
+    if error:
+        return _error(error, HTTP_FORBIDDEN)
+    
+    task_conversion = TaskService.handle_team_dissolution(team.id, current_user_id)
+    
+    team.is_active = False
+    TeamMember.query.filter_by(team_id=team.id, is_active=True).update({'is_active': False, 'left_at': datetime.datetime.now(datetime.timezone.utc)})
+    db.session.commit()
+    
+    return jsonify({'message': '团队已解散', 'task_conversion': task_conversion}), HTTP_OK

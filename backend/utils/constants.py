@@ -45,3 +45,17 @@ class TaskPriority:
     MEDIUM = 'medium'
     HIGH = 'high'
     ALL = [LOW, MEDIUM, HIGH]
+
+from enum import Enum
+
+class TeamState(Enum):
+    ACTIVE = True
+    DISSOLVED = False
+
+SPECIAL_TAGS = {
+    'ORPHAN_DEPENDENCY': '失前置',
+    'PENDING_REASSIGN': '待分配',
+    'DISSOLVED_TEAM': '解散团队任务'
+}
+
+
