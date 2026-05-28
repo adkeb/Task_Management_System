@@ -5,8 +5,8 @@ from sqlalchemy import func, or_
 # from sqlalchemy import case, nullslast
 # from sqlalchemy.orm import joinedload
 from services.task_service import TaskService
-from utils.exceptions import NotFoundError
-from datetime import datetime
+from utils.exceptions import NotFoundError, BusinessRuleError
+from datetime import datetime, timezone
 from db import db
 from db.models import Task
 from db.models import Tag
@@ -63,14 +63,25 @@ def update_task(task_id):
     
     if data.get('team_id') is not None:
         return jsonify({'error': '不可通过此接口将个人任务转移至团队'}), HTTP_BAD_REQUEST
+    
     try:
+        # 检查状态变更
+        if data.get('status') == 'done':
+            can_complete, message = TaskService.can_complete_task(task_id, user_id, is_personal=True)
+            if not can_complete:
+                return jsonify({'error': message}), HTTP_BAD_REQUEST
+
         updated_task = TaskService.update_task(task_id, user_id, data, is_personal=True)
         return jsonify(updated_task.to_dict()), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except BusinessRuleError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
     except ValueError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except Exception as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
 
 @tasks_bp.route('/<int:task_id>', methods=['DELETE'])
@@ -79,12 +90,17 @@ def delete_task(task_id):
     user_id = int(get_jwt_identity())
     
     try:
-        TaskService.delete_task(task_id, user_id, is_personal=True)
-        return jsonify({'message': '删除成功'}), HTTP_OK
+        result = TaskService.delete_task_with_dependencies(task_id, user_id, is_personal=True)
+        return jsonify(result), HTTP_OK
     except PermissionError as e:
         return jsonify({'error': str(e)}), HTTP_FORBIDDEN
     except NotFoundError as e:
         return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except ValueError as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+
 @tasks_bp.route('', methods=['GET'])
 @jwt_required()
 def get_tasks():
@@ -108,7 +124,7 @@ def get_tasks():
 @jwt_required()
 def get_task_stats():
     user_id = int(get_jwt_identity())
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
 
     # 属于用户的任务过滤条件
     # 条件1：用户创建的且没有归属团队的任务（个人任务）
@@ -147,3 +163,66 @@ def get_task_stats():
         "overdue": overdue_count,
         "total": Task.query.filter(my_tasks_filter).count()
     }), HTTP_OK
+
+@tasks_bp.route('/<int:task_id>/dependencies', methods=['GET'])
+@jwt_required()
+def get_task_dependencies(task_id):
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
+        from services.dependency_service import DependencyService
+        return jsonify(DependencyService.serialize_dependency_tree(task)), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+
+@tasks_bp.route('/<int:task_id>/dependencies/<int:depends_on_id>', methods=['POST'])
+@jwt_required()
+def add_dependency(task_id, depends_on_id):
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
+        dep = TaskService.get_task_by_id(depends_on_id, user_id, is_personal=True)
+        from services.dependency_service import DependencyService
+        DependencyService.validate_dependency_scope(task, dep)
+        DependencyService.has_circular_dependency(task.id, dep.id)
+        task.dependencies.append(dep)
+        db.session.commit()
+        return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
+    except (PermissionError, ValueError, BusinessRuleError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+    except Exception as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+
+@tasks_bp.route('/<int:task_id>/dependencies/<int:depends_on_id>', methods=['DELETE'])
+@jwt_required()
+def remove_dependency(task_id, depends_on_id):
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
+        dep = TaskService.get_task_by_id(depends_on_id, user_id, is_personal=True)
+        task.dependencies.remove(dep)
+        db.session.commit()
+        return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
+    except (PermissionError, ValueError) as e:
+        return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
+
+@tasks_bp.route('/dependencies/circular-check', methods=['POST'])
+@jwt_required()
+def check_circular():
+    user_id = int(get_jwt_identity())
+    data = request.get_json() or {}
+    try:
+        task = TaskService.get_task_by_id(data['task_id'], user_id, is_personal=True)
+        dep = TaskService.get_task_by_id(data['depends_on_id'], user_id, is_personal=True)
+        from services.dependency_service import DependencyService
+        DependencyService.validate_dependency_scope(task, dep)
+        DependencyService.has_circular_dependency(task.id, dep.id)
+        return jsonify({'has_circular': False}), HTTP_OK
+    except Exception as e:
+        return jsonify({'has_circular': True, 'reason': str(e)}), HTTP_OK

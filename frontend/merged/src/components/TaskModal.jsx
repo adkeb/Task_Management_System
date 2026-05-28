@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, Edit2, Clock } from 'lucide-react';
 import { PriorityTag, StatusTag, TaskTag } from './TaskTags';
 import { formatFullTime } from '../utils/time';
 import { TAG_CONFIG, TASK_CONFIG } from '../constants/index';
+import featureFlags from '../constants/featureFlags';
 
 const TaskModal = ({
     isOpen,
@@ -17,7 +18,10 @@ const TaskModal = ({
     isTeamTask = false, // 标记该控制模态框是否在团队上下文中
     teamMembers = [], // 供指派的团队成员
     currentUserRole = 'member', // 当前用户的权限（用于判断是否允许分配）
-    currentUserId = null // 当前用户的 id（用于判断 member 是否为任务受让人）
+    currentUserId = null, // 当前用户的 id（用于判断 member 是否为任务受让人）
+    dependencies = null,           
+    onManageDependencies,          
+    canManageDependencies = false  
 }) => {
     if (!isOpen || !task) return null;
 
@@ -57,6 +61,27 @@ const TaskModal = ({
         }
         onSave(); // 校验通过，调用父组件逻辑
     };
+
+    // 保存原始状态，用于检测是否从 done 回退
+    const originalStatusRef = useRef(null);
+    useEffect(() => {
+        if (isEdit && task?.status) {
+            originalStatusRef.current = task.status;
+        }
+    }, [isEdit, task?.id]);
+
+    // 依赖信息计算（特性开关控制）
+    const predecessors = featureFlags.enableDependency
+        ? (dependencies?.predecessors || [])
+        : [];
+    const hasIncompletePredecessors = predecessors.some(p => p.status !== 'done');
+
+    const successors = featureFlags?.enableDependency
+        ? (dependencies?.successors || [])
+        : [];
+    const hasDoneSuccessors = successors.some(s => s.status === 'done');
+    const isRevertingFromDone = originalStatusRef.current === 'done' && task?.status !== 'done';
+    const isBlockedBySuccessors = !isCreate && isRevertingFromDone && hasDoneSuccessors;
 
     return (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -260,6 +285,39 @@ const TaskModal = ({
                     </div>
                 )}
 
+                {/* 依赖关系面板（特性开关控制） */}
+                {featureFlags.enableDependency && (predecessors.length > 0 || (dependencies?.successors || []).length > 0) && (
+                    <div className="border rounded-xl p-3 bg-gray-50">
+                        <div className="flex justify-between items-center mb-2">
+                            <span className="text-xs font-bold text-gray-600">任务依赖关系</span>
+                            {onManageDependencies && canManageDependencies && (
+                                <button onClick={onManageDependencies}
+                                    className="text-xs text-blue-600 hover:underline">管理依赖</button>
+                            )}
+                        </div>
+                        {predecessors.length > 0 && (
+                            <div className="mb-1">
+                                <span className="text-xs text-amber-600 font-medium">前置任务 ({predecessors.length})：</span>
+                                {predecessors.map(p => (
+                                    <div key={p.id} className="text-xs ml-2 text-gray-600">
+                                        #{p.id} {p.title} {p.status === 'done' ? '✓' : '(未完成)'}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {(dependencies?.successors || []).length > 0 && (
+                            <div>
+                                <span className="text-xs text-blue-600 font-medium">后继任务 ({(dependencies?.successors || []).length})：</span>
+                                {(dependencies?.successors || []).map(s => (
+                                    <div key={s.id} className="text-xs ml-2 text-gray-600">
+                                        #{s.id} {s.title}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* 底部按钮 */}
                 {(canEditAll || canEditStatusOnly) && (
                     <div className="p-6 bg-gray-50 border-t flex gap-3">
@@ -274,14 +332,32 @@ const TaskModal = ({
                         >
                             取消
                         </button>
-                        <button
-                            onClick={handlePreSave}
-                            className={`flex-1 px-4 py-2 rounded-lg font-bold shadow-lg transition-all active:scale-95
-                            ${isCreate ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-blue-600 text-white hover:bg-blue-700'}
-                            `}
-                        >
-                            {canEditStatusOnly ? '仅更新状态' : (isCreate ? '立即创建' : '保存修改')}
-                        </button>
+                        {(!isCreate && hasIncompletePredecessors && task.status !== 'done') ? (
+                            <button
+                                disabled
+                                title="有未完成的前置任务，无法完成"
+                                className="flex-1 px-4 py-2 rounded-lg font-bold bg-gray-300 text-gray-500 cursor-not-allowed"
+                            >
+                                无法完成（前置未完成）
+                            </button>
+                        ) : isBlockedBySuccessors ? (
+                            <button
+                                disabled
+                                title="有已完成的后继任务，无法回退状态"
+                                className="flex-1 px-4 py-2 rounded-lg font-bold bg-gray-300 text-gray-500 cursor-not-allowed"
+                            >
+                                无法回退（后继已完成）
+                            </button>
+                        ) : (
+                            <button
+                                onClick={handlePreSave}
+                                className={`flex-1 px-4 py-2 rounded-lg font-bold shadow-lg transition-all active:scale-95
+                                ${isCreate ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-blue-600 text-white hover:bg-blue-700'}
+                                `}
+                            >
+                                {canEditStatusOnly ? '仅更新状态' : (isCreate ? '立即创建' : '保存修改')}
+                            </button>
+                        )}
                     </div>
                 )}
             </div>
