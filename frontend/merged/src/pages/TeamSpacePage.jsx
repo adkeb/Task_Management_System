@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { 
     ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, 
-    ArrowUpCircle, ArrowDownCircle, ChevronDown, Trash2, Tag, X, 
+    ArrowUpCircle, ArrowDownCircle, ChevronDown, Tag, X, 
     Star, Crown, LogOut, AlertTriangle 
 } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
@@ -15,7 +15,6 @@ import {
     createTeamTask,
     updateTeamTask,
     deleteTeamTask,
-    deleteTeam,
     dissolveTeam,
     leaveTeam,
     removeTeamMember,
@@ -280,16 +279,6 @@ const TeamSpacePage = () => {
             navigate('/teams');
         } catch (err) {
             setPageNotice({ type: 'error', text: err.data?.error || err.message || '解散团队失败' });
-        }
-    };
-
-    const handleDeleteTeam = async () => {
-        if (!confirm('确定要永久删除此团队吗？此操作将删除团队中的所有数据和成员，且不可恢复。')) return;
-        try {
-            await deleteTeam(teamId);
-            navigate('/teams');
-        } catch (err) {
-            setPageNotice({ type: 'error', text: err.data?.message || err.message || '删除团队失败' });
         }
     };
 
@@ -917,14 +906,6 @@ const TeamSpacePage = () => {
                                     >
                                         <AlertTriangle size={14} />
                                         解散团队
-                                    </button>
-                                    <button
-                                        onClick={handleDeleteTeam}
-                                        className="flex items-center gap-1 px-3 py-1.5 text-sm bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors"
-                                        title="永久删除团队"
-                                    >
-                                        <Trash2 size={14} />
-                                        删除团队
                                     </button>
                                 </div>
                             )}
