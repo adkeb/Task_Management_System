@@ -324,13 +324,14 @@ const TasksPage = () => {
         setDeleteConfirmVisible(true);
     };
 
-    const executeDelete = async (cascade = false) => {
+    const executeDelete = async (cascade = false, taskId = null) => {
         const { type, id } = pendingDeleteConfig;
+        const deleteId = taskId !== null ? taskId : id;
         setDeleteConfirmVisible(false);
 
         try {
-            if (type === 'single') {
-                await deleteTaskApi(id, cascade);
+            if (type === 'single' || taskId !== null) {
+                await deleteTaskApi(deleteId, cascade);
                 await fetchTasks();
                 setModalConfig(prev => ({ ...prev, isOpen: false }));
             } else if (type === 'batch') {
@@ -643,8 +644,7 @@ const TasksPage = () => {
                     task={deleteConfirmTask}
                     onDelete={(cascade) => {
                         setShowDeleteConfirm(false);
-                        setPendingDeleteConfig({ type: 'single', id: deleteConfirmTask.id, cascade });
-                        executeDelete(cascade);
+                        executeDelete(cascade, deleteConfirmTask.id);
                     }}
                 />
             )}
