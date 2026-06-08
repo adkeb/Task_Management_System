@@ -1,5 +1,5 @@
 import logging
-from db.models import ActivityLog, ActivityLogType, ActivityLogScope
+from db.models import ActivityLog, ActivityLogType, ActivityLogScope, User
 from db.database import db
 
 logger = logging.getLogger(__name__)
@@ -9,11 +9,10 @@ class TaskLogService:
     """任务操作日志服务——非阻塞写入，失败不影响主业务"""
 
     @staticmethod
-    def log_create(task, actor_id, actor_name):
+    def log_create(task, actor_id):
         content = f"创建了任务「{task.title}」"
         TaskLogService._write_log(
             actor_id=actor_id,
-            actor_name=actor_name,
             log_type=ActivityLogType.CREATE,
             target_id=task.id,
             content=content,
@@ -22,11 +21,10 @@ class TaskLogService:
         )
 
     @staticmethod
-    def log_status_change(task, old_status, new_status, actor_id, actor_name):
+    def log_status_change(task, old_status, new_status, actor_id):
         content = f"将任务状态从 {old_status} 修改为 {new_status}"
         TaskLogService._write_log(
             actor_id=actor_id,
-            actor_name=actor_name,
             log_type=ActivityLogType.UPDATE_STATUS,
             target_id=task.id,
             content=content,
@@ -35,8 +33,10 @@ class TaskLogService:
         )
 
     @staticmethod
-    def _write_log(actor_id, actor_name, log_type, target_id, content, scope, team_id):
+    def _write_log(actor_id, log_type, target_id, content, scope, team_id):
         try:
+            actor = db.session.get(User, actor_id)
+            actor_name = actor.username if actor else f"用户#{actor_id}"
             log_entry = ActivityLog(
                 actor_id=actor_id,
                 actor_name=actor_name,

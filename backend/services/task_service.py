@@ -22,6 +22,7 @@ from utils.constants import (
 from utils.exceptions import NotFoundError, BusinessRuleError
 from services.utils import get_user_role_in_team
 from services.dependency_service import DependencyService
+from services.task_log_service import TaskLogService
 
 class TaskService:
     # 冗余代码：角色查询已抽取到 services/utils.py，保留旧实现说明来源。
@@ -163,6 +164,7 @@ class TaskService:
         )
         db.session.add(new_task)
         db.session.commit()
+        TaskLogService.log_create(new_task, user_id)
         return new_task
 
     @staticmethod
@@ -219,6 +221,8 @@ class TaskService:
         task = TaskService.get_task_by_id(task_id, user_id, is_personal=is_personal, route_team_id=route_team_id)
         if not task:
             raise NotFoundError("任务不存在或无权访问")
+
+        old_status = task.status
 
         # 权限防御逻辑：过滤允许修改的字段
         allowed_keys = ['title', 'description', 'status', 'priority', 'deadline', 'tag_id', 'assignee_id']
@@ -301,7 +305,10 @@ class TaskService:
 
         task.updated_at = datetime.now(timezone.utc)
         db.session.commit()
-        
+
+        if 'status' in update_data and update_data['status'] != old_status:
+            TaskLogService.log_status_change(task, old_status, update_data['status'], user_id)
+
         return task
     
     @staticmethod
