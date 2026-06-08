@@ -234,3 +234,25 @@ def check_team_circular(team_code):
         return jsonify({'has_circular': False}), HTTP_OK
     except Exception as e:
         return jsonify({'has_circular': True, 'reason': str(e)}), HTTP_OK
+
+@teams_tasks_bp.route('/<team_code>/tasks/<int:task_id>/logs', methods=['GET'])
+@jwt_required()
+def get_team_task_logs(team_code, task_id):
+    team, error = _resolve_team(team_code)
+    if error:
+        return error
+
+    user_id = int(get_jwt_identity())
+    role = get_user_role_in_team(user_id, team.id)
+    if not role:
+        return jsonify({'error': '你当前不属于该团队，无权查看日志'}), HTTP_FORBIDDEN
+
+    try:
+        TaskService.get_task_by_id(task_id, user_id, route_team_id=team.id)
+        from services.task_log_service import TaskLogService
+        logs = TaskLogService.get_logs(task_id)
+        return jsonify([log.to_dict() for log in logs]), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND

@@ -33,6 +33,15 @@ class TaskLogService:
         )
 
     @staticmethod
+    def get_logs(task_id):
+        return (
+            ActivityLog.query
+            .filter_by(target_id=task_id)
+            .order_by(ActivityLog.created_at.desc())
+            .all()
+        )
+
+    @staticmethod
     def _write_log(actor_id, log_type, target_id, content, scope, team_id):
         try:
             actor = db.session.get(User, actor_id)
