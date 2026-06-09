@@ -6,6 +6,41 @@ from .database import db
 from .test_data import INITIAL_TAGS, INITIAL_TEAM_TAGS
 from utils.constants import DEFAULT_TAG_NAME, DEFAULT_TAG_COLOR, DEFAULT_STATUS, DEFAULT_PRIORITY
 
+class ActivityLogType(str, Enum):
+    CREATE = "CREATE"
+    UPDATE_INFO = "UPDATE_INFO"
+    UPDATE_STATUS = "UPDATE_STATUS"
+    DEPENDENCY_CHANGE = "DEPENDENCY_CHANGE"
+
+class ActivityLogScope(str, Enum):
+    PERSONAL = "PERSONAL"
+    TEAM = "TEAM"
+
+class ActivityLog(db.Model):
+    __tablename__ = 'activity_log'
+    id = db.Column(db.Integer, primary_key=True)
+    actor_id = db.Column(db.Integer, nullable=False)
+    actor_name = db.Column(db.String(20), nullable=False)
+    log_type = db.Column(db.String(20), nullable=False)
+    target_id = db.Column(db.Integer, nullable=False)
+    content = db.Column(db.String(500), nullable=False)
+    scope = db.Column(db.String(10), nullable=False)
+    team_id = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'actor_id': self.actor_id,
+            'actor_name': self.actor_name,
+            'log_type': self.log_type,
+            'target_id': self.target_id,
+            'content': self.content,
+            'scope': self.scope,
+            'team_id': self.team_id,
+            'created_at': self.created_at.isoformat()
+        }
+
 task_dependencies = db.Table(
     'task_dependencies',
     db.Column('task_id', db.Integer, db.ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True),

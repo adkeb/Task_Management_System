@@ -226,3 +226,17 @@ def check_circular():
         return jsonify({'has_circular': False}), HTTP_OK
     except Exception as e:
         return jsonify({'has_circular': True, 'reason': str(e)}), HTTP_OK
+
+@tasks_bp.route('/<int:task_id>/logs', methods=['GET'])
+@jwt_required()
+def get_task_logs(task_id):
+    user_id = int(get_jwt_identity())
+    try:
+        task = TaskService.get_task_by_id(task_id, user_id, is_personal=True)
+        from services.task_log_service import TaskLogService
+        logs = TaskLogService.get_logs(task_id)
+        return jsonify([log.to_dict() for log in logs]), HTTP_OK
+    except PermissionError as e:
+        return jsonify({'error': str(e)}), HTTP_FORBIDDEN
+    except NotFoundError as e:
+        return jsonify({'error': str(e)}), HTTP_NOT_FOUND
