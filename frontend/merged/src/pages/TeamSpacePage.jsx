@@ -779,7 +779,7 @@ const TeamSpacePage = () => {
                                     String(task.assignee_id) === String(currentUser?.id);
                                 setTaskModalConfig({
                                     isOpen: true,
-                                    mode: (canManageTeamTasks || canMemberEditThisTask) ? 'edit' : 'view',
+                                    mode: 'view',
                                     taskData: { ...task }
                                 });
                                 loadDependencies(task.id);
@@ -1075,6 +1075,7 @@ const TeamSpacePage = () => {
                 setTask={(newTaskData) => setTaskModalConfig(prev => ({ ...prev, taskData: newTaskData }))}
                 onSave={handleTaskSave}
                 onDelete={() => handleTaskDelete(taskModalConfig.taskData?.id, false)}
+                onEdit={() => setTaskModalConfig(prev => ({ ...prev, mode: 'edit' }))}
                 allTags={taskTags}
                 isTeamTask={true}
                 teamMembers={members}
