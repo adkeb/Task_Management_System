@@ -373,7 +373,7 @@ const TaskModal = ({
                         )}
 
                         {!logsLoading && !logsError && logs.length > 0 && (
-                            <div className="max-h-48 overflow-y-auto rounded-lg border border-gray-100 bg-gray-50/50 p-2">
+                            <div className="max-h-32 overflow-y-auto rounded-lg border border-gray-100 bg-gray-50/50 p-2">
                                 <ul className="space-y-1">
                                     {logs.map(log => (
                                         <li key={log.id} className="flex items-start gap-3 text-xs py-2 px-2 border-b border-gray-100 last:border-0">
