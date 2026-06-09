@@ -373,18 +373,20 @@ const TaskModal = ({
                         )}
 
                         {!logsLoading && !logsError && logs.length > 0 && (
-                            <ul className="space-y-2 max-h-48 overflow-y-auto">
-                                {logs.map(log => (
-                                    <li key={log.id} className="flex items-start gap-3 text-xs py-2 border-b border-gray-50 last:border-0">
-                                        <span className="text-gray-400 whitespace-nowrap">{formatFullTime(log.created_at)}</span>
-                                        <span className="font-medium text-gray-600 min-w-0">{log.actor_name}</span>
-                                        <span className="bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                            {LOG_TYPE_DISPLAY[log.log_type] || log.log_type}
-                                        </span>
-                                        <span className="text-gray-500 break-all">{log.content}</span>
-                                    </li>
-                                ))}
-                            </ul>
+                            <div className="max-h-48 overflow-y-auto rounded-lg border border-gray-100 bg-gray-50/50 p-2">
+                                <ul className="space-y-1">
+                                    {logs.map(log => (
+                                        <li key={log.id} className="flex items-start gap-3 text-xs py-2 px-2 border-b border-gray-100 last:border-0">
+                                            <span className="text-gray-400 whitespace-nowrap">{formatFullTime(log.created_at)}</span>
+                                            <span className="font-medium text-gray-600 min-w-0">{log.actor_name}</span>
+                                            <span className="bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded whitespace-nowrap text-[11px]">
+                                                {LOG_TYPE_DISPLAY[log.log_type] || log.log_type}
+                                            </span>
+                                            <span className="text-gray-500 break-all">{log.content}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
                         )}
                     </div>
                 )}
@@ -403,7 +405,14 @@ const TaskModal = ({
                         >
                             取消
                         </button>
-                        {(!isCreate && hasIncompletePredecessors && task.status !== 'done') ? (
+                        {isView ? (
+                            <button
+                                onClick={onClose}
+                                className="flex-1 px-4 py-2 rounded-lg font-bold shadow-lg transition-all active:scale-95 bg-blue-600 text-white hover:bg-blue-700"
+                            >
+                                确认
+                            </button>
+                        ) : (!isCreate && hasIncompletePredecessors && task.status !== 'done') ? (
                             <button
                                 disabled
                                 title="有未完成的前置任务，无法完成"
