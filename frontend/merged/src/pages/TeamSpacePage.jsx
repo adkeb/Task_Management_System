@@ -1087,6 +1087,7 @@ const TeamSpacePage = () => {
                     }
                 }}
                 canManageDependencies={canManageTeamTasks}
+                teamCode={teamId}
             />
 
             {/* 依赖管理弹窗 */}

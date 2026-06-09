@@ -105,3 +105,10 @@ export const checkCircularDependencyApi = (taskId, dependsOnId) => {
     data: { task_id: taskId, depends_on_id: dependsOnId }
   });
 };
+
+export const getTaskLogsApi = (taskId) => {
+  return request({
+    url: `/tasks/${taskId}/logs`,
+    method: 'get'
+  });
+};
