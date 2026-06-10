@@ -69,6 +69,13 @@ export const TEAM_ROLE = {
   MEMBER: 'member',
 };
 
+export const LOG_TYPE_DISPLAY = {
+  CREATE: '创建任务',
+  UPDATE_STATUS: '状态变更',
+  UPDATE_INFO: '信息修改',
+  DEPENDENCY_CHANGE: '依赖变更',
+};
+
 // 辅助函数
 export const getTaskStatusStyle = (status) => {
   return {

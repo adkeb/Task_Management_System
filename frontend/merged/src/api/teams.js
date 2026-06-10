@@ -212,3 +212,7 @@ export function checkTeamTaskCircularDependency(teamCode, taskId, dependsOnId) {
     depends_on_id: dependsOnId
   });
 }
+
+export function getTeamTaskLogsApi(teamCode, taskId) {
+  return request.get(`/teams/${teamCode}/tasks/${taskId}/logs`);
+}

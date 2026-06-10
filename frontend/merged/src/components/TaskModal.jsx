@@ -2,8 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Edit2, Clock } from 'lucide-react';
 import { PriorityTag, StatusTag, TaskTag } from './TaskTags';
 import { formatFullTime } from '../utils/time';
-import { TAG_CONFIG, TASK_CONFIG } from '../constants/index';
+import { TAG_CONFIG, TASK_CONFIG, LOG_TYPE_DISPLAY } from '../constants/index';
 import featureFlags from '../constants/featureFlags';
+import { HTTP_STATUS } from '../api/const';
+import { getTaskLogsApi } from '../api/tasks';
+import { getTeamTaskLogsApi } from '../api/teams';
 
 const TaskModal = ({
     isOpen,
@@ -21,7 +24,8 @@ const TaskModal = ({
     currentUserId = null, // 当前用户的 id（用于判断 member 是否为任务受让人）
     dependencies = null,           
     onManageDependencies,          
-    canManageDependencies = false  
+    canManageDependencies = false,
+    teamCode = null
 }) => {
     if (!isOpen || !task) return null;
 
@@ -30,6 +34,36 @@ const TaskModal = ({
     const isCreate = mode === 'create';
     const [error, setError] = useState('');
     const [isShaking, setIsShaking] = useState(false);
+    const [logs, setLogs] = useState([]);
+    const [logsLoading, setLogsLoading] = useState(false);
+    const [logsError, setLogsError] = useState('');
+
+    // 拉取操作日志（仅查看模式）
+    useEffect(() => {
+        if (mode !== 'view' || !task?.id) return;
+
+        const fetchLogs = isTeamTask
+            ? () => getTeamTaskLogsApi(teamCode, task.id)
+            : () => getTaskLogsApi(task.id);
+
+        setLogsLoading(true);
+        setLogsError('');
+        fetchLogs()
+            .then(data => {
+                setLogs(Array.isArray(data) ? data : []);
+            })
+            .catch(err => {
+                if (err.status === HTTP_STATUS.FORBIDDEN) {
+                    setLogsError('您无权查看此任务的操作日志');
+                } else if (err.status === HTTP_STATUS.NOT_FOUND) {
+                    setLogsError('任务不存在或已被删除');
+                } else {
+                    setLogsError(err.message || '加载操作日志失败');
+                }
+                setLogs([]);
+            })
+            .finally(() => setLogsLoading(false));
+    }, [mode, task?.id, isTeamTask, teamCode]);
 
     // 细粒度权限控制
     const canEditAll = !isTeamTask || currentUserRole === 'admin' || currentUserRole === 'owner';
@@ -100,6 +134,8 @@ const TaskModal = ({
                         <button onClick={onClose} className="text-gray-400 hover:text-gray-800"><X /></button>
                     </div>
                 </div>
+
+                <div className="overflow-y-auto max-h-[55vh]">
 
                 {/* 内容区 */}
                 <div className="p-6 space-y-4">
@@ -318,6 +354,47 @@ const TaskModal = ({
                     </div>
                 )}
 
+                {/* 操作日志区域（仅查看模式） */}
+                {isView && (
+                    <div className="border-t border-gray-100 pt-4 mt-2">
+                        <h4 className="text-sm font-bold text-gray-500 mb-3 flex items-center gap-1">
+                            <Clock size={14} />
+                            操作日志
+                        </h4>
+
+                        {logsLoading && (
+                            <p className="text-sm text-gray-400 py-4 text-center">加载中...</p>
+                        )}
+
+                        {logsError && (
+                            <p className="text-sm text-red-500 bg-red-50 rounded-lg px-3 py-2">{logsError}</p>
+                        )}
+
+                        {!logsLoading && !logsError && logs.length === 0 && (
+                            <p className="text-sm text-gray-400 py-4 text-center">暂无操作记录</p>
+                        )}
+
+                        {!logsLoading && !logsError && logs.length > 0 && (
+                            <div className="rounded-lg border border-gray-100 bg-gray-50/50 p-2">
+                                <ul className="space-y-1">
+                                    {logs.map(log => (
+                                        <li key={log.id} className="flex items-start gap-3 text-xs py-2 px-2 border-b border-gray-100 last:border-0">
+                                            <span className="text-gray-400 whitespace-nowrap">{formatFullTime(log.created_at)}</span>
+                                            <span className="font-medium text-gray-600 min-w-0">{log.actor_name}</span>
+                                            <span className="bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded whitespace-nowrap text-[11px]">
+                                                {LOG_TYPE_DISPLAY[log.log_type] || log.log_type}
+                                            </span>
+                                            <span className="text-gray-500 break-all">{log.content}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                </div>
+
                 {/* 底部按钮 */}
                 {(canEditAll || canEditStatusOnly) && (
                     <div className="p-6 bg-gray-50 border-t flex gap-3">
@@ -332,7 +409,14 @@ const TaskModal = ({
                         >
                             取消
                         </button>
-                        {(!isCreate && hasIncompletePredecessors && task.status !== 'done') ? (
+                        {isView ? (
+                            <button
+                                onClick={onClose}
+                                className="flex-1 px-4 py-2 rounded-lg font-bold shadow-lg transition-all active:scale-95 bg-blue-600 text-white hover:bg-blue-700"
+                            >
+                                确认
+                            </button>
+                        ) : (!isCreate && hasIncompletePredecessors && task.status !== 'done') ? (
                             <button
                                 disabled
                                 title="有未完成的前置任务，无法完成"
