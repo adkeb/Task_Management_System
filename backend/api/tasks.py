@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from db import db
 from db.models import Task
 from db.models import Tag
+from services.task_log_service import TaskLogService
 # 冗余代码：分页计算已经由 TaskService 负责。
 # import math
 from utils.constants import (
@@ -189,6 +190,7 @@ def add_dependency(task_id, depends_on_id):
         DependencyService.has_circular_dependency(task.id, dep.id)
         task.dependencies.append(dep)
         db.session.commit()
+        TaskLogService.log_dependency_change(task, dep, "ADD", user_id)
         return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
     except (PermissionError, ValueError, BusinessRuleError) as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
@@ -206,6 +208,7 @@ def remove_dependency(task_id, depends_on_id):
         dep = TaskService.get_task_by_id(depends_on_id, user_id, is_personal=True)
         task.dependencies.remove(dep)
         db.session.commit()
+        TaskLogService.log_dependency_change(task, dep, "REMOVE", user_id)
         return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
     except (PermissionError, ValueError) as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST

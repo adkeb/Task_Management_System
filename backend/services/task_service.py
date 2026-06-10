@@ -223,6 +223,8 @@ class TaskService:
             raise NotFoundError("任务不存在或无权访问")
 
         old_status = task.status
+        info_fields = ['title', 'description', 'priority', 'deadline', 'tag_id']
+        old_info_values = {field: getattr(task, field) for field in info_fields}
 
         # 权限防御逻辑：过滤允许修改的字段
         allowed_keys = ['title', 'description', 'status', 'priority', 'deadline', 'tag_id', 'assignee_id']
@@ -273,6 +275,9 @@ class TaskService:
         if 'tag_id' in update_data:
             TaskService._validate_tag_scope(update_data['tag_id'], user_id, task.team_id)
 
+        if 'deadline' in update_data:
+            update_data['deadline'] = TaskService._validate_deadline(update_data)
+
         # DONE 状态切换前的悲观锁拦截（与写入在同一事务内）
         if 'status' in update_data and update_data['status'] == TaskStatus.DONE:
             TaskService._lock_and_verify_done(task)
@@ -299,7 +304,7 @@ class TaskService:
         if 'tag_id' in update_data:
             task.tag_id = update_data['tag_id']
         if 'deadline' in update_data:
-            task.deadline = TaskService._validate_deadline(update_data) # 获取处理好的 datetime 对象或 None
+            task.deadline = update_data['deadline']
         if 'assignee_id' in update_data:
             task.assignee_id = update_data['assignee_id']
 
@@ -308,6 +313,12 @@ class TaskService:
 
         if 'status' in update_data and update_data['status'] != old_status:
             TaskLogService.log_status_change(task, old_status, update_data['status'], user_id)
+        info_changes = {
+            field: {"old": old_info_values[field], "new": getattr(task, field)}
+            for field in info_fields
+            if field in update_data and old_info_values[field] != getattr(task, field)
+        }
+        TaskLogService.log_info_change(task, info_changes, user_id)
 
         return task
     

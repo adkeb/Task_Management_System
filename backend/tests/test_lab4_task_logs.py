@@ -84,6 +84,64 @@ class Lab4TaskLogApiTestCase(unittest.TestCase):
         self.assertIn("pending", logs[0]["content"])
         self.assertIn("in_progress", logs[0]["content"])
 
+    def test_info_update_and_dependency_change_logs_are_recorded(self):
+        main_response = self.client.post(
+            "/api/tasks",
+            json={
+                "title": "主任务",
+                "description": "修改前描述",
+                "status": "pending",
+                "priority": "medium",
+            },
+            headers=self._auth_header(1),
+        )
+        dep_response = self.client.post(
+            "/api/tasks",
+            json={
+                "title": "前置任务",
+                "status": "pending",
+                "priority": "low",
+            },
+            headers=self._auth_header(1),
+        )
+        self.assertEqual(201, main_response.status_code)
+        self.assertEqual(201, dep_response.status_code)
+        task_id = main_response.get_json()["id"]
+        dep_id = dep_response.get_json()["id"]
+
+        update_response = self.client.put(
+            f"/api/tasks/{task_id}",
+            json={
+                "title": "主任务-修改后",
+                "description": "修改后描述",
+                "priority": "high",
+            },
+            headers=self._auth_header(1),
+        )
+        self.assertEqual(200, update_response.status_code)
+
+        add_dependency_response = self.client.post(
+            f"/api/tasks/{task_id}/dependencies/{dep_id}",
+            headers=self._auth_header(1),
+        )
+        self.assertEqual(200, add_dependency_response.status_code)
+
+        logs_response = self.client.get(
+            f"/api/tasks/{task_id}/logs",
+            headers=self._auth_header(1),
+        )
+        self.assertEqual(200, logs_response.status_code)
+
+        logs = logs_response.get_json()
+        log_types = [log["log_type"] for log in logs]
+        self.assertIn("UPDATE_INFO", log_types)
+        self.assertIn("DEPENDENCY_CHANGE", log_types)
+        info_log = next(log for log in logs if log["log_type"] == "UPDATE_INFO")
+        dependency_log = next(log for log in logs if log["log_type"] == "DEPENDENCY_CHANGE")
+        self.assertIn("标题", info_log["content"])
+        self.assertIn("优先级", info_log["content"])
+        self.assertIn("前置任务", dependency_log["content"])
+
     def test_other_user_cannot_read_personal_task_logs(self):
         create_response = self.client.post(
             "/api/tasks",

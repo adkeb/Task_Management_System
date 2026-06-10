@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from db.models import Team, TeamRole
 from services.task_service import TaskService
+from services.task_log_service import TaskLogService
 from services.tag_service import TagService
 from services.utils import get_user_role_in_team
 from utils.exceptions import NotFoundError, BusinessRuleError
@@ -188,6 +189,7 @@ def add_team_task_dependency(team_code, task_id, depends_on_id):
         DependencyService.has_circular_dependency(task.id, dep.id)
         task.dependencies.append(dep)
         db.session.commit()
+        TaskLogService.log_dependency_change(task, dep, "ADD", user_id)
         return jsonify({'message': '依赖关系添加成功'}), HTTP_OK
     except (PermissionError, ValueError, BusinessRuleError) as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
@@ -211,6 +213,7 @@ def remove_team_task_dependency(team_code, task_id, depends_on_id):
         dep = TaskService.get_task_by_id(depends_on_id, user_id, route_team_id=team.id)
         task.dependencies.remove(dep)
         db.session.commit()
+        TaskLogService.log_dependency_change(task, dep, "REMOVE", user_id)
         return jsonify({'message': '依赖关系删除成功'}), HTTP_OK
     except (PermissionError, ValueError) as e:
         return jsonify({'error': str(e)}), HTTP_BAD_REQUEST
