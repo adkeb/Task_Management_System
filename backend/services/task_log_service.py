@@ -1,4 +1,5 @@
 import logging
+from flask import has_app_context
 from db.models import ActivityLog, ActivityLogType, ActivityLogScope, User
 from db.database import db
 
@@ -58,5 +59,9 @@ class TaskLogService:
             db.session.add(log_entry)
             db.session.commit()
         except Exception:
-            db.session.rollback()
+            if has_app_context():
+                try:
+                    db.session.rollback()
+                except Exception:
+                    logger.debug("跳过操作日志事务回滚", exc_info=True)
             logger.exception("写入操作日志失败: target_id=%s, log_type=%s", target_id, log_type)
