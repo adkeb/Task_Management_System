@@ -1,14 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
     ClipboardList, ChevronDown,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { getTasksApi, createTaskApi, updateTaskApi, deleteTaskApi, getTaskDependenciesApi, addTaskDependencyApi, removeTaskDependencyApi, checkCircularDependencyApi } from '../api/tasks';
-import { getAssignedTeamTasksApi } from '../api/teams';
-import { getTagsApi } from '../api/tags';
-import { fetchMeApi } from '../api/auth';
-import { PAGE_CONFIG } from '../api/const';
-import { getUserProfileApi } from '../api/users';
+import { createTaskApi, updateTaskApi, deleteTaskApi, getTaskDependenciesApi, addTaskDependencyApi, removeTaskDependencyApi, checkCircularDependencyApi } from '../api/tasks';
 import StatusModal from '../components/StatusModal';
 import TaskHeader from '../components/TaskHeader';
 import TaskModal from '../components/TaskModal';
@@ -16,16 +11,28 @@ import TaskCard from '../components/TaskCard';
 import PageTransition from '../components/PageTransition';
 import DependencyManager from '../components/DependencyManager';
 import TaskDeleteConfirm from '../components/TaskDeleteConfirm';
+import PageNotice from '../components/PageNotice';
+import { useTasksPageData } from '../hooks/useTasksPageData';
 
 const TasksPage = () => {
-    const [userInfo, setUserInfo] = useState(null);
-    const [isVerifying, setIsVerifying] = useState(true);
+    const navigate = useNavigate();
+    const {
+        userInfo,
+        userProfile,
+        taskList,
+        setTaskList,
+        tags,
+        currentPage,
+        setCurrentPage,
+        totalPages,
+        isLoading,
+        queryConfig,
+        setQueryConfig,
+        direction,
+        setDirection,
+        fetchTasks
+    } = useTasksPageData(navigate);
 
-    const [taskList, setTaskList] = useState([]);
-    const [tags, setTags] = useState([]);
-    const [currentPage, setCurrentPage] = useState(1);
-    const [totalPages, setTotalPages] = useState(1);
-    const [isLoading, setIsLoading] = useState(false);
     const [isManagementMode, setIsManagementMode] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -46,20 +53,6 @@ const TasksPage = () => {
     const [deleteConfirmTask, setDeleteConfirmTask] = useState(null);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-    const [queryConfig, setQueryConfig] = useState({
-        tag_id: null,
-        sort_by: 'created_at',
-        order: 'desc',
-    });
-    const [direction, setDirection] = useState(1);
-    const [pageSize, setPageSize] = useState(PAGE_CONFIG.PAGE_SIZE);
-
-    const userStr = localStorage.getItem('user');
-    const userData = userStr ? JSON.parse(userStr) : null;
-    const username = userData?.username || '用户';
-    const [userProfile, setUserProfile] = useState(null);
-    const navigate = useNavigate();
-
     // 登出逻辑
     const handleLogout = () => {
         localStorage.clear();
@@ -68,7 +61,7 @@ const TasksPage = () => {
 
     // ==================== 依赖管理函数 ====================
     
-    const loadDependencies = async (taskId) => {
+    const loadDependencies = useCallback(async (taskId) => {
         try {
             const deps = await getTaskDependenciesApi(taskId);
             setTaskDependencies(deps);
@@ -77,7 +70,7 @@ const TasksPage = () => {
             console.error('加载依赖失败:', err);
             return { predecessors: [], successors: [] };
         }
-    };
+    }, []);
 
     const handleAddDependency = async (taskId, dependsOnId) => {
         try {
@@ -128,161 +121,6 @@ const TasksPage = () => {
             }));
     };
 
-    // ==================== 数据请求 ====================
-    
-    const fetchTasks = async () => {
-        setIsLoading(true);
-        try {
-            const personalParams = {
-                ...queryConfig,
-            };
-            delete personalParams.tag_id;
-
-            const firstPersonalRes = await getTasksApi({ ...personalParams, page: 1, size: 200 });
-            let personalRaw = firstPersonalRes?.items || (Array.isArray(firstPersonalRes) ? firstPersonalRes : []);
-            const totalPersonalPages = firstPersonalRes?.pages || 1;
-
-            if (firstPersonalRes?.items && totalPersonalPages > 1) {
-                const restPageRequests = [];
-                for (let page = 2; page <= totalPersonalPages; page++) {
-                    restPageRequests.push(getTasksApi({ ...personalParams, page, size: 200 }));
-                }
-                const restPages = await Promise.all(restPageRequests);
-                const restItems = restPages.flatMap(res => res?.items || []);
-                personalRaw = [...personalRaw, ...restItems];
-            }
-
-            const personalTasks = personalRaw.map(task => ({
-                ...task,
-                sourceType: 'personal',
-                sourceLabel: '个人'
-            }));
-
-            const teamAssignedRes = await getAssignedTeamTasksApi({
-                sort_by: queryConfig.sort_by,
-                order: queryConfig.order
-            }).catch(() => []);
-            const teamAssignedRaw = teamAssignedRes?.items || (Array.isArray(teamAssignedRes) ? teamAssignedRes : []);
-            const teamAssignedTasks = teamAssignedRaw.map(task => ({
-                ...task,
-                sourceType: 'team',
-                sourceLabel: task.team_name ? `团队:${task.team_name}` : '团队任务'
-            }));
-
-            let mergedTasks = [...personalTasks, ...teamAssignedTasks];
-            if (queryConfig.tag_id !== null) {
-                if (queryConfig.tag_id === 0) {
-                    mergedTasks = mergedTasks.filter(task => !task.tag_id);
-                } else {
-                    mergedTasks = mergedTasks.filter(task => task.tag_id === queryConfig.tag_id);
-                }
-            }
-
-            const getSortWeight = (task) => {
-                if (queryConfig.sort_by === 'priority') {
-                    return { high: 3, medium: 2, low: 1 }[task.priority] || 0;
-                }
-                if (queryConfig.sort_by === 'status') {
-                    return { in_progress: 3, pending: 2, done: 1 }[task.status] || 0;
-                }
-                if (queryConfig.sort_by === 'deadline') {
-                    return task.deadline ? new Date(task.deadline).getTime() : null;
-                }
-                return task.created_at ? new Date(task.created_at).getTime() : 0;
-            };
-
-            mergedTasks.sort((a, b) => {
-                const aVal = getSortWeight(a);
-                const bVal = getSortWeight(b);
-                if (aVal === null && bVal === null) return 0;
-                if (aVal === null) return 1;
-                if (bVal === null) return -1;
-                return queryConfig.order === 'asc' ? aVal - bVal : bVal - aVal;
-            });
-
-            const pages = Math.max(1, Math.ceil(mergedTasks.length / pageSize));
-            const safePage = Math.min(currentPage, pages);
-            const start = (safePage - 1) * pageSize;
-            const pagedTasks = mergedTasks.slice(start, start + pageSize);
-
-            if (safePage !== currentPage) {
-                setCurrentPage(safePage);
-            }
-            setTaskList(pagedTasks);
-            setTotalPages(pages);
-        } catch (err) {
-            console.error("加载失败", err);
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [queryConfig]);
-
-    useEffect(() => {
-        fetchTasks();
-    }, [currentPage, pageSize, queryConfig]);
-
-    useEffect(() => {
-        const initProfile = async () => {
-            try {
-                const profile = await getUserProfileApi();
-                setUserProfile(profile);
-            } catch (err) {
-                console.error("加载用户信息失败", err);
-            }
-        };
-        initProfile();
-    }, []);
-
-    useEffect(() => {
-        const calculatePageSize = () => {
-            const width = window.innerWidth;
-            const height = window.innerHeight;
-
-            let cols = 1;
-            if (width >= 768) cols = 2;
-            if (width >= 1024) cols = 3;
-
-            const availableHeight = height - 200;
-            const rowHeight = width < 768 ? 140 : 200;
-            const rows = Math.max(1, Math.floor(availableHeight / rowHeight));
-
-            const newSize = rows * cols;
-            setPageSize(prev => prev !== newSize ? newSize : prev);
-        };
-
-        calculatePageSize();
-        window.addEventListener('resize', calculatePageSize);
-        return () => window.removeEventListener('resize', calculatePageSize);
-    }, []);
-
-    useEffect(() => {
-        const initSession = async () => {
-            const userStr = localStorage.getItem('user');
-
-            if (!userStr) {
-                navigate('/login');
-                return;
-            }
-
-            try {
-                const res = await fetchMeApi();
-                setUserInfo(res);
-                const tagsRes = await getTagsApi();
-                console.log("Fetched Tags:", tagsRes);
-                setTags(tagsRes || []);
-            } catch (error) {
-                console.error("身份验证失败:", error);
-                navigate('/login');
-            }
-        };
-
-        initSession();
-    }, []);
-
     // ==================== 任务操作 ====================
     
     const handleSubmit = async () => {
@@ -311,11 +149,6 @@ const TasksPage = () => {
             taskData: { ...task }
         });
         loadDependencies(task.id);
-    };
-
-    const onClickDelete = (id) => {
-        setPendingDeleteConfig({ type: 'single', id, cascade: false });
-        setDeleteConfirmVisible(true);
     };
 
     const onClickBatchDelete = () => {
@@ -381,19 +214,6 @@ const TasksPage = () => {
         }
     };
 
-    const renderPageNotice = () => {
-        if (!pageNotice) return null;
-        const styles = pageNotice.type === 'error'
-            ? 'bg-red-50 text-red-700 border border-red-100'
-            : 'bg-emerald-50 text-emerald-700 border border-emerald-100';
-        return (
-            <div className={`rounded-lg p-3 mb-4 text-sm flex justify-between items-start ${styles}`}>
-                <span className="flex-1">{pageNotice.text}</span>
-                <button onClick={() => setPageNotice(null)} className="ml-4 text-gray-500 hover:text-gray-700">&times;</button>
-            </div>
-        );
-    };
-
     return (
         <div className="min-h-screen bg-gray-50 p-6">
             <TaskHeader
@@ -408,7 +228,7 @@ const TasksPage = () => {
                 handleLogout={handleLogout}
             />
 
-            {renderPageNotice()}
+            <PageNotice notice={pageNotice} onClose={() => setPageNotice(null)} />
 
             <div className="mb-6 space-y-4">
                 <div className="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-hide">

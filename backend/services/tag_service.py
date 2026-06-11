@@ -1,10 +1,6 @@
 from db.models import Tag, TeamRole
-# 冗余代码：TagService 只需要角色字符串，不直接使用 TeamMember 模型。
-# from db.models import TeamMember
 from db import db
 from utils.constants import MAX_TAGS, DEFAULT_TAG_COLOR
-# 冗余代码：MAX_TAGS 曾被重复导入一次，保留说明即可。
-# from utils.constants import MAX_TAGS
 from services.utils import get_user_role_in_team
 
 class TagService:
@@ -38,7 +34,7 @@ class TagService:
         if team_id:
             # 只有 Owner 可以创建/管理团队标签集
             membership = get_user_role_in_team(user_id, team_id)
-            if not membership or membership != TeamRole.OWNER:
+            if not membership or membership != TeamRole.OWNER.value:
                 raise PermissionError("只有团队拥有者可以管理团队标签")
             if Tag.query.filter_by(team_id=team_id).count() >= MAX_TAGS:
                 raise ValueError(f"团队标签数量已达上限 ({MAX_TAGS})")
@@ -65,7 +61,7 @@ class TagService:
     @staticmethod
     def update_tag(tag_id, user_id, data, team_id=None):
         """修改标签 (个人或团队)"""
-        tag = Tag.query.get(tag_id)
+        tag = db.session.get(Tag, tag_id)
         if not tag:
             raise ValueError("标签不存在")
 
@@ -103,7 +99,7 @@ class TagService:
     @staticmethod
     def delete_tag(tag_id, user_id, team_id=None):
         """删除标签 (个人或团队)"""
-        tag = Tag.query.get(tag_id)
+        tag = db.session.get(Tag, tag_id)
         if not tag:
             raise ValueError("标签不存在")
 

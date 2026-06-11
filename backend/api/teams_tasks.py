@@ -15,8 +15,6 @@ from utils.constants import (
     HTTP_CREATED,
     HTTP_FORBIDDEN,
 )
-# 冗余代码：团队任务 API 不直接设置默认标签颜色，展示默认值由模型层 to_dict 负责。
-# from utils.constants import DEFAULT_TAG_COLOR
 
 teams_tasks_bp = Blueprint('teams_tasks', __name__)
 

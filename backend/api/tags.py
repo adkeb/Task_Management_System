@@ -2,12 +2,8 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from db import db
 from db.models import Tag
-# 冗余代码：Tag 接口不再直接查询 Task，任务与标签关系交给数据库外键处理。
-# from db.models import Task
 from services.tag_service import TagService
 from utils.constants import HTTP_OK, HTTP_CREATED, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_FORBIDDEN
-# 冗余代码：当前标签接口没有使用 409 冲突码，重名仍按 400 返回。
-# from utils.constants import HTTP_CONFLICT
 
 tags_bp = Blueprint('tags', __name__)
 

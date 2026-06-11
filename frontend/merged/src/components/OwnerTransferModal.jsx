@@ -1,5 +1,5 @@
 // /frontend/merged/src/components/OwnerTransferModal.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Crown, LogOut, AlertTriangle, Shield, Star } from 'lucide-react';
 
 const OwnerTransferModal = ({
@@ -8,9 +8,7 @@ const OwnerTransferModal = ({
     members,
     deputyOwnerId,
     onTransfer,
-    onLeaveWithoutSuccessor,
-    currentUserName,
-    currentUserId
+    onLeaveWithoutSuccessor
 }) => {
     const [selectedSuccessor, setSelectedSuccessor] = useState('');
     const [mode, setMode] = useState('transfer'); // 'transfer' or 'leave'

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ListChecks, User, LogOut, ChevronDown, LayoutDashboard, Users } from 'lucide-react';
+import { ListChecks, LayoutDashboard, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 const TaskHeader = ({
@@ -9,9 +9,6 @@ const TaskHeader = ({
     setIsManagementMode,
     setSelectedIds,
     setModalConfig,
-    isUserMenuOpen,
-    setIsUserMenuOpen,
-    handleLogout
 }) => {
     const navigate = useNavigate();
     const displayAvatar = avatarUrl || '/default-avatar.jpg';

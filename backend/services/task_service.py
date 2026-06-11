@@ -24,15 +24,12 @@ from services.utils import get_user_role_in_team
 from services.dependency_service import DependencyService
 from services.task_log_service import TaskLogService
 
-class TaskService:
-    # 冗余代码：角色查询已抽取到 services/utils.py，保留旧实现说明来源。
-    # @staticmethod
-    # def _get_user_role_in_team(user_id, team_id):
-    #     if not team_id:
-    #         return None
-    #     membership = TeamMember.query.filter_by(user_id=user_id, team_id=team_id).first()
-    #     return membership.role if membership else None
+TASK_INFO_FIELDS = ['title', 'description', 'priority', 'deadline', 'tag_id']
+TASK_MUTABLE_FIELDS = ['title', 'description', 'status', 'priority', 'deadline', 'tag_id', 'assignee_id']
+TEAM_MANAGER_ROLES = [TeamRole.OWNER.value, TeamRole.ADMIN.value]
 
+
+class TaskService:
     @staticmethod
     def _normalize_optional_int(value, field_name):
         """将前端传入的可选 ID 归一化为 int 或 None。"""
@@ -124,6 +121,85 @@ class TaskService:
         if not membership:
             raise ValueError("执行者不在该团队中")
         return normalized_assignee_id
+
+    @staticmethod
+    def _build_update_data(task, user_id, data):
+        allowed_keys = TASK_MUTABLE_FIELDS.copy()
+        if task.team_id:
+            role = get_user_role_in_team(user_id, task.team_id)
+            if role == TeamRole.MEMBER.value:
+                if task.assignee_id != user_id:
+                    raise PermissionError("只能操作分配给自己的任务")
+                requested_mutable_keys = {key for key in data.keys() if key in allowed_keys}
+                if requested_mutable_keys - {'status'}:
+                    raise PermissionError("团队成员只能修改任务状态")
+                allowed_keys = ['status']
+
+        update_data = {key: value for key, value in data.items() if key in allowed_keys}
+
+        if not task.team_id:
+            assignee_id = TaskService._normalize_optional_int(update_data.get('assignee_id'), 'assignee_id')
+            if assignee_id is not None:
+                raise ValueError("个人任务不能指定执行者")
+            update_data.pop('assignee_id', None)
+
+        if task.team_id and 'assignee_id' in update_data:
+            update_data['assignee_id'] = TaskService._validate_assignee_in_team(
+                update_data['assignee_id'],
+                task.team_id
+            )
+
+        if 'tag_id' in update_data:
+            update_data['tag_id'] = TaskService._normalize_optional_int(update_data['tag_id'], 'tag_id')
+
+        return update_data
+
+    @staticmethod
+    def _validate_update_data(task, user_id, update_data):
+        merged_data = {
+            'title': update_data.get('title', task.title),
+            'description': update_data.get('description', task.description),
+            'status': update_data.get('status', task.status),
+            'priority': update_data.get('priority', task.priority),
+        }
+        TaskService._validate_task_data(merged_data)
+
+        if 'tag_id' in update_data:
+            TaskService._validate_tag_scope(update_data['tag_id'], user_id, task.team_id)
+
+        if 'deadline' in update_data:
+            update_data['deadline'] = TaskService._validate_deadline(update_data)
+
+        if 'status' in update_data and update_data['status'] == TaskStatus.DONE:
+            TaskService._lock_and_verify_done(task)
+
+        if 'status' in update_data and task.status == TaskStatus.DONE and update_data['status'] != TaskStatus.DONE:
+            successors = DependencyService.get_successors(task.id)
+            done_successors = [successor for successor in successors if successor.status == TaskStatus.DONE]
+            if done_successors:
+                titles = ", ".join(f"#{successor.id} {successor.title}" for successor in done_successors)
+                raise BusinessRuleError(
+                    f"无法回退状态：存在 {len(done_successors)} 个已完成的后继任务依赖此任务（{titles}）"
+                )
+
+    @staticmethod
+    def _apply_update_data(task, update_data):
+        for field in TASK_MUTABLE_FIELDS:
+            if field in update_data:
+                setattr(task, field, update_data[field])
+        task.updated_at = datetime.now(timezone.utc)
+
+    @staticmethod
+    def _log_task_update(task, old_status, old_info_values, update_data, user_id):
+        if 'status' in update_data and update_data['status'] != old_status:
+            TaskLogService.log_status_change(task, old_status, update_data['status'], user_id)
+
+        info_changes = {
+            field: {"old": old_info_values[field], "new": getattr(task, field)}
+            for field in TASK_INFO_FIELDS
+            if field in update_data and old_info_values[field] != getattr(task, field)
+        }
+        TaskLogService.log_info_change(task, info_changes, user_id)
             
     @staticmethod
     def create_task(user_id, data):
@@ -136,7 +212,7 @@ class TaskService:
         # 团队任务权限校验
         if team_id:
             role = get_user_role_in_team(user_id, team_id)
-            if not role or role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
+            if not role or role not in TEAM_MANAGER_ROLES:
                 raise PermissionError("只有团队拥有者或管理员可以创建团队任务")
             assignee_id = TaskService._validate_assignee_in_team(assignee_id, team_id)
         else:
@@ -223,103 +299,12 @@ class TaskService:
             raise NotFoundError("任务不存在或无权访问")
 
         old_status = task.status
-        info_fields = ['title', 'description', 'priority', 'deadline', 'tag_id']
-        old_info_values = {field: getattr(task, field) for field in info_fields}
-
-        # 权限防御逻辑：过滤允许修改的字段
-        allowed_keys = ['title', 'description', 'status', 'priority', 'deadline', 'tag_id', 'assignee_id']
-        # 确定权限范围
-        role = None
-        if task.team_id:
-            role = get_user_role_in_team(user_id, task.team_id)
-        # 针对团队任务中的 MEMBER 限制
-        if task.team_id and role == TeamRole.MEMBER.value:
-            # 只有分配给自己且仅限修改状态
-            if task.assignee_id != user_id:
-                raise PermissionError("只能操作分配给自己的任务")
-            requested_mutable_keys = {key for key in data.keys() if key in allowed_keys}
-            if requested_mutable_keys - {'status'}:
-                raise PermissionError("团队成员只能修改任务状态")
-            allowed_keys = ['status']
-
-        # 剔除不允许修改的字段
-        update_data = {k: v for k, v in data.items() if k in allowed_keys}
-
-        if not task.team_id:
-            assignee_id = TaskService._normalize_optional_int(update_data.get('assignee_id'), 'assignee_id')
-            if assignee_id is not None:
-                raise ValueError("个人任务不能指定执行者")
-            update_data.pop('assignee_id', None)
-
-        if task.team_id and 'assignee_id' in update_data:
-            update_data['assignee_id'] = TaskService._validate_assignee_in_team(
-                update_data['assignee_id'],
-                task.team_id
-            )
-
-        if 'tag_id' in update_data:
-            update_data['tag_id'] = TaskService._normalize_optional_int(update_data['tag_id'], 'tag_id')
-
-        # 数据合并与校验
-        # 将原有数据与新传入的数据合并，送入 _validate_task_data 进行整体合法性校验
-        merged_data = {
-            'title': update_data.get('title', task.title),
-            'description': update_data.get('description', task.description),
-            'status': update_data.get('status', task.status),
-            'priority': update_data.get('priority', task.priority),
-        }
-        
-        TaskService._validate_task_data(merged_data)
-
-        # 单独校验标签归属权 
-        if 'tag_id' in update_data:
-            TaskService._validate_tag_scope(update_data['tag_id'], user_id, task.team_id)
-
-        if 'deadline' in update_data:
-            update_data['deadline'] = TaskService._validate_deadline(update_data)
-
-        # DONE 状态切换前的悲观锁拦截（与写入在同一事务内）
-        if 'status' in update_data and update_data['status'] == TaskStatus.DONE:
-            TaskService._lock_and_verify_done(task)
-
-        # 反向完成阻塞：DONE → 非DONE 时检查后继任务
-        if 'status' in update_data and task.status == TaskStatus.DONE and update_data['status'] != TaskStatus.DONE:
-            successors = DependencyService.get_successors(task.id)
-            done_successors = [s for s in successors if s.status == TaskStatus.DONE]
-            if done_successors:
-                titles = ", ".join(f"#{s.id} {s.title}" for s in done_successors)
-                raise BusinessRuleError(
-                    f"无法回退状态：存在 {len(done_successors)} 个已完成的后继任务依赖此任务（{titles}）"
-                )
-
-        # 执行更新
-        if 'title' in update_data:
-            task.title = update_data['title']
-        if 'description' in update_data:
-            task.description = update_data['description']
-        if 'status' in update_data:
-            task.status = update_data['status']
-        if 'priority' in update_data:
-            task.priority = update_data['priority']
-        if 'tag_id' in update_data:
-            task.tag_id = update_data['tag_id']
-        if 'deadline' in update_data:
-            task.deadline = update_data['deadline']
-        if 'assignee_id' in update_data:
-            task.assignee_id = update_data['assignee_id']
-
-        task.updated_at = datetime.now(timezone.utc)
+        old_info_values = {field: getattr(task, field) for field in TASK_INFO_FIELDS}
+        update_data = TaskService._build_update_data(task, user_id, data)
+        TaskService._validate_update_data(task, user_id, update_data)
+        TaskService._apply_update_data(task, update_data)
         db.session.commit()
-
-        if 'status' in update_data and update_data['status'] != old_status:
-            TaskLogService.log_status_change(task, old_status, update_data['status'], user_id)
-        info_changes = {
-            field: {"old": old_info_values[field], "new": getattr(task, field)}
-            for field in info_fields
-            if field in update_data and old_info_values[field] != getattr(task, field)
-        }
-        TaskLogService.log_info_change(task, info_changes, user_id)
-
+        TaskService._log_task_update(task, old_status, old_info_values, update_data, user_id)
         return task
     
     @staticmethod
@@ -605,7 +590,7 @@ class TaskService:
         # 权限检查
         if task.team_id:
             role = get_user_role_in_team(user_id, task.team_id)
-            if role not in [TeamRole.OWNER.value, TeamRole.ADMIN.value]:
+            if role not in TEAM_MANAGER_ROLES:
                 raise PermissionError("只有团队拥有者或管理员可以删除任务")
         else:
             if task.user_id != user_id:

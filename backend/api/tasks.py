@@ -1,9 +1,6 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from sqlalchemy import func, or_
-# 冗余代码：排序表达式和预加载逻辑已经下沉到 TaskService，此处不再直接使用。
-# from sqlalchemy import case, nullslast
-# from sqlalchemy.orm import joinedload
 from services.task_service import TaskService
 from utils.exceptions import NotFoundError, BusinessRuleError
 from datetime import datetime, timezone
@@ -11,8 +8,6 @@ from db import db
 from db.models import Task
 from db.models import Tag
 from services.task_log_service import TaskLogService
-# 冗余代码：分页计算已经由 TaskService 负责。
-# import math
 from utils.constants import (
     HTTP_OK,
     HTTP_BAD_REQUEST,
@@ -20,8 +15,6 @@ from utils.constants import (
     HTTP_CREATED,
     HTTP_FORBIDDEN,
 )
-# 冗余代码：默认分页和默认标签颜色由 TaskService/模型层使用，API 层不再使用。
-# from utils.constants import DEFAULT_PAGE, DEFAULT_PAGE_SIZE, DEFAULT_TAG_COLOR
 
 tasks_bp = Blueprint('tasks', __name__)
 

@@ -1,5 +1,5 @@
 // /frontend/merged/src/components/DependencyManager.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { X, Link, Unlink, AlertCircle, Search, Loader2, ChevronRight, ChevronDown, GitBranch } from 'lucide-react';
 
 const DependencyManager = ({
@@ -10,9 +10,6 @@ const DependencyManager = ({
     onAddDependency,
     onRemoveDependency,
     loadDependencies,
-    isTeamTask = false,
-    teamId = null,
-    currentUserId = null,
     canManage = true,
     availableTasks = []
 }) => {
@@ -21,19 +18,12 @@ const DependencyManager = ({
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [showAddPanel, setShowAddPanel] = useState(false);
-    const [addingTo, setAddingTo] = useState(null);
     const [selectedTaskId, setSelectedTaskId] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState(null);
     const [expandedTasks, setExpandedTasks] = useState(new Set());
 
-    useEffect(() => {
-        if (isOpen && taskId) {
-            fetchDependencies();
-        }
-    }, [isOpen, taskId]);
-
-    const fetchDependencies = async () => {
+    const fetchDependencies = useCallback(async () => {
         setLoading(true);
         setError(null);
         try {
@@ -46,7 +36,13 @@ const DependencyManager = ({
         } finally {
             setLoading(false);
         }
-    };
+    }, [loadDependencies]);
+
+    useEffect(() => {
+        if (isOpen && taskId) {
+            fetchDependencies();
+        }
+    }, [isOpen, taskId, fetchDependencies]);
 
     const handleAdd = async () => {
         if (!selectedTaskId) return;
@@ -175,7 +171,6 @@ const DependencyManager = ({
                                     {canManage && (
                                         <button
                                             onClick={() => {
-                                                setAddingTo('predecessor');
                                                 setShowAddPanel(true);
                                             }}
                                             className="px-3 py-1 bg-amber-100 text-amber-700 rounded-lg text-sm font-medium hover:bg-amber-200 transition-colors"

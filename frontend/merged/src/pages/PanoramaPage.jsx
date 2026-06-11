@@ -5,6 +5,13 @@ import { ArrowLeft, BarChart2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { TAG_CONFIG } from '../constants/index';
 
+const StatCard = ({ label, value, colorClass = "text-white" }) => (
+    <div className="bg-white/5 backdrop-blur-md border border-white/10 p-3 rounded-2xl min-w-[100px]">
+        <p className="text-[10px] text-gray-400 uppercase font-bold tracking-wider mb-1">{label}</p>
+        <p className={`text-xl font-mono font-bold ${colorClass}`}>{value || 0}</p>
+    </div>
+);
+
 const PanoramaPage = () => {
     const navigate = useNavigate();
     const [points, setPoints] = useState([]);
@@ -21,14 +28,6 @@ const PanoramaPage = () => {
         const detail = await getTaskDetailApi(id);
         setSelectedTask(detail);
     };
-
-    // 渲染统计小卡片组件
-    const StatCard = ({ label, value, colorClass = "text-white" }) => (
-        <div className="bg-white/5 backdrop-blur-md border border-white/10 p-3 rounded-2xl min-w-[100px]">
-            <p className="text-[10px] text-gray-400 uppercase font-bold tracking-wider mb-1">{label}</p>
-            <p className={`text-xl font-mono font-bold ${colorClass}`}>{value || 0}</p>
-        </div>
-    );
 
     return (
         <div className="flex h-screen bg-gray-950 text-white overflow-hidden">

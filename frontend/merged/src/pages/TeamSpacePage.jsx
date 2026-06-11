@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { 
     ArrowLeft, Users, LayoutDashboard, Shield, User, Loader2, Plus, 
@@ -20,12 +20,10 @@ import {
     removeTeamMember,
     ownerLeaveWithTransfer,
     getDeputyOwner,
-    setDeputyOwner,
+    setDeputyOwner as setDeputyOwnerApi,
     removeDeputyOwner,
-    getTeamTaskDependencies,
-    addTeamTaskDependency,
-    removeTeamTaskDependency,
-    checkTeamTaskCircularDependency
+    createTeamTagApi,
+    deleteTeamTagApi
 } from '../api/teams';
 import { getUserProfileApi } from '../api/users';
 import TaskCard from '../components/TaskCard';
@@ -33,7 +31,9 @@ import TaskModal from '../components/TaskModal';
 import DependencyManager from '../components/DependencyManager';
 import OwnerTransferModal from '../components/OwnerTransferModal';
 import TaskDeleteConfirm from '../components/TaskDeleteConfirm';
+import PageNotice from '../components/PageNotice';
 import { SPECIAL_TAGS } from '../constants';
+import { useTeamTaskDependencies } from '../hooks/useTeamTaskDependencies';
 
 const RoleBadge = ({ role }) => {
     switch (role?.toLowerCase()) {
@@ -62,7 +62,7 @@ const TeamSpacePage = () => {
     const [members, setMembers] = useState([]);
     const [tasks, setTasks] = useState([]);
     const [taskTags, setTaskTags] = useState([]);
-    const [deputyOwner, setDeputyOwner] = useState(null);
+    const [deputyOwner, setDeputyOwnerData] = useState(null);
 
     const [queryConfig, setQueryConfig] = useState({
         tag_id: null,
@@ -98,11 +98,6 @@ const TeamSpacePage = () => {
     const [newTagData, setNewTagData] = useState({ name: '', color: '#10b981' });
     const [isCreatingTag, setIsCreatingTag] = useState(false);
 
-    // Dependency Management State
-    const [dependencyModalTask, setDependencyModalTask] = useState(null);
-    const [showDependencyManager, setShowDependencyManager] = useState(false);
-    const [taskDependencies, setTaskDependencies] = useState({ predecessors: [], successors: [] });
-
     // Owner Transfer State
     const [showOwnerTransferModal, setShowOwnerTransferModal] = useState(false);
     
@@ -118,70 +113,32 @@ const TeamSpacePage = () => {
     const [memberToRemove, setMemberToRemove] = useState(null);
 
     const canManageTeamTasks = currentUserRole === 'admin' || currentUserRole === 'owner';
-
-    // ==================== 依赖管理函数 ====================
-    
-    const loadDependencies = async (taskId) => {
-        try {
-            const deps = await getTeamTaskDependencies(teamId, taskId);
-            setTaskDependencies(deps);
-            return deps;
-        } catch (err) {
-            console.error('加载依赖失败:', err);
-            return { predecessors: [], successors: [] };
-        }
-    };
-
-    const handleAddDependency = async (taskId, dependsOnId) => {
-        try {
-            const checkResult = await checkTeamTaskCircularDependency(teamId, taskId, dependsOnId);
-            if (checkResult.has_circular) {
-                setPageNotice({ type: 'error', text: '添加此依赖会导致循环依赖！' });
-                return false;
-            }
-            await addTeamTaskDependency(teamId, taskId, dependsOnId);
-            setPageNotice({ type: 'success', text: '依赖关系添加成功' });
-            await loadDependencies(taskId);
-            return true;
-        } catch (err) {
-            setPageNotice({ type: 'error', text: err.data?.error || err.message || '添加依赖失败' });
-            return false;
-        }
-    };
-
-    const handleRemoveDependency = async (taskId, dependsOnId) => {
-        try {
-            await removeTeamTaskDependency(teamId, taskId, dependsOnId);
-            setPageNotice({ type: 'success', text: '依赖关系已移除' });
-            await loadDependencies(taskId);
-            return true;
-        } catch (err) {
-            setPageNotice({ type: 'error', text: err.data?.error || err.message || '移除依赖失败' });
-            return false;
-        }
-    };
-
-    const handleManageDependencies = async (task) => {
-        setDependencyModalTask(task);
-        await loadDependencies(task.id);
-        setShowDependencyManager(true);
-    };
+    const {
+        dependencyModalTask,
+        showDependencyManager,
+        setShowDependencyManager,
+        taskDependencies,
+        loadDependencies,
+        handleAddDependency,
+        handleRemoveDependency,
+        handleManageDependencies
+    } = useTeamTaskDependencies(teamId, setPageNotice);
 
     // ==================== 副 Owner 管理 ====================
     
-    const loadDeputyOwner = async () => {
+    const loadDeputyOwner = useCallback(async () => {
         try {
             const res = await getDeputyOwner(teamId);
-            setDeputyOwner(res.deputy_owner);
+            setDeputyOwnerData(res.deputy_owner);
         } catch (err) {
             console.error('加载副 Owner 失败:', err);
         }
-    };
+    }, [teamId]);
 
     const handleSetDeputyOwner = async () => {
         if (!selectedDeputy) return;
         try {
-            await setDeputyOwner(teamId, selectedDeputy);
+            await setDeputyOwnerApi(teamId, selectedDeputy);
             await loadDeputyOwner();
             setShowDeputyModal(false);
             setSelectedDeputy('');
@@ -238,7 +195,7 @@ const TeamSpacePage = () => {
             return;
         }
         try {
-            const result = await leaveTeam(teamId);
+            await leaveTeam(teamId);
             setPageNotice({ type: 'success', text: '已退出团队' });
             navigate('/teams');
         } catch (err) {
@@ -341,7 +298,7 @@ const TeamSpacePage = () => {
             try {
                 const tagsRes = await getTeamTaskTags(teamId);
                 setTaskTags(tagsRes || []);
-            } catch (err) {
+            } catch {
                 setTaskTags([]);
             }
         };
@@ -354,7 +311,7 @@ const TeamSpacePage = () => {
         if (teamId && currentUserRole === 'owner') {
             loadDeputyOwner();
         }
-    }, [teamId, currentUserRole]);
+    }, [teamId, currentUserRole, loadDeputyOwner]);
 
     useEffect(() => {
         return () => setPageNotice(null);
@@ -505,24 +462,6 @@ const TeamSpacePage = () => {
 
     // ==================== 渲染函数 ====================
     
-    const renderPageNotice = () => {
-        if (!pageNotice) return null;
-        const base = 'rounded-lg p-3 mb-4 text-sm flex justify-between items-start';
-        const styles = pageNotice.type === 'success'
-            ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-            : pageNotice.type === 'info'
-                ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                : pageNotice.type === 'warning'
-                    ? 'bg-orange-50 text-orange-700 border border-orange-100'
-                    : 'bg-red-50 text-red-700 border border-red-100';
-        return (
-            <div className={`${base} ${styles}`}>
-                <div className="flex-1">{pageNotice.text}</div>
-                <button onClick={() => setPageNotice(null)} className="ml-4 text-gray-500 hover:text-gray-700">✕</button>
-            </div>
-        );
-    };
-
     const renderMembersTab = () => (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
             <div className="flex justify-between items-center mb-6">
@@ -774,9 +713,6 @@ const TeamSpacePage = () => {
                             key={task.id}
                             task={task}
                             onCardClick={() => {
-                                const canMemberEditThisTask =
-                                    currentUserRole === 'member' &&
-                                    String(task.assignee_id) === String(currentUser?.id);
                                 setTaskModalConfig({
                                     isOpen: true,
                                     mode: 'view',
@@ -913,7 +849,7 @@ const TeamSpacePage = () => {
                     </div>
 
                     {/* 页面提示区 */}
-                    {renderPageNotice()}
+                    <PageNotice notice={pageNotice} onClose={() => setPageNotice(null)} />
 
                     {/* Tab 导航部分 */}
                     <div className="flex space-x-2 mb-6 border-b border-gray-200">

@@ -18,11 +18,13 @@ const variants = {
     }),
 };
 
+const MotionDiv = motion.div;
+
 const PageTransition = ({ children, pageKey, direction }) => {
     return (
         <div className="overflow-hidden relative min-h-[400px] w-full">
             <AnimatePresence mode="popLayout" custom={direction}>
-                <motion.div
+                <MotionDiv
                     key={pageKey}
                     custom={direction}
                     variants={variants}
@@ -36,7 +38,7 @@ const PageTransition = ({ children, pageKey, direction }) => {
                     className="w-full"
                 >
                     {children}
-                </motion.div>
+                </MotionDiv>
             </AnimatePresence>
         </div>
     );
