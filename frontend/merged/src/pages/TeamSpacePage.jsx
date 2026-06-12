@@ -173,7 +173,7 @@ const TeamSpacePage = () => {
     };
 
     const handleRemoveMember = async (memberId, memberName) => {
-        if (!confirm(`确定要将 ${memberName} 移出团队吗？\n该成员负责的未完成任务将自动退回公海池（负责人置空）。`)) {
+        if (!confirm(`确定要将 ${memberName} 移出团队吗？\n该成员处理中的未完成任务将自动退回公海池（执行人置空）。`)) {
             return;
         }
         try {
@@ -191,7 +191,7 @@ const TeamSpacePage = () => {
     };
 
     const handleLeaveTeam = async () => {
-        if (!confirm('确定要退出该团队吗？\n您负责的未完成任务将自动退回公海池（负责人置空）。已完成的任务保留原有记录。')) {
+        if (!confirm('确定要退出该团队吗？\n您处理中的未完成任务将自动退回公海池（执行人置空）。已完成的任务保留原有记录。')) {
             return;
         }
         try {
@@ -1087,7 +1087,7 @@ const TeamSpacePage = () => {
                             确定要将 <span className="font-bold">{memberToRemove.nickname || memberToRemove.username}</span> 移出团队吗？
                         </p>
                         <p className="text-sm text-amber-600 bg-amber-50 p-2 rounded-lg mb-4">
-                            ⚠️ 该成员负责的未完成任务将自动退回公海池（负责人置空），已完成任务保留负责人记录。
+                            ⚠️ 该成员处理中的未完成任务将自动退回公海池（执行人置空），已完成任务保留原执行人记录。
                         </p>
                         <div className="flex justify-end gap-3">
                             <button onClick={() => setMemberToRemove(null)} className="px-4 py-2 bg-gray-100 rounded-lg">取消</button>

@@ -258,10 +258,10 @@ const Register = () => {
 
                             <div className="text-sm text-gray-600 h-48 overflow-y-auto mb-6 p-3 bg-gray-50 rounded border border-gray-100 leading-relaxed">
                                 <p className="mb-2 font-semibold">欢迎使用协作任务管理系统：</p>
-                                <p>1. 本系统仅供软件工程课程 Lab1 实验使用 。</p>
-                                <p>2. 请勿上传真实敏感信息，数据库将定期清理 。</p>
-                                <p>3. 注册即视为同意本校学术诚信守则，严禁代码抄袭 。</p>
-                                <p className="mt-4 text-xs text-gray-400">更新日期：2026年3月</p>
+                                <p>1. 本系统用于任务管理与团队协作演示。</p>
+                                <p>2. 请勿上传真实敏感信息或生产环境凭证。</p>
+                                <p>3. 注册即视为同意遵守合理、合法、友善的使用规范。</p>
+                                <p className="mt-4 text-xs text-gray-400">更新日期：2026年6月</p>
                             </div>
 
                             <div className="flex space-x-3">

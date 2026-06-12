@@ -25,6 +25,12 @@ env/
 # 日志
 *.log
 
+# 私有资料与本地文档
+项目要求/
+*.pdf
+*.docx
+*.xlsx
+
 # 操作系统
 .DS_Store
 Thumbs.db

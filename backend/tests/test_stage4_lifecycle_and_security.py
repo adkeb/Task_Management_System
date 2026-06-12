@@ -126,7 +126,7 @@ class Stage4LeaveRevocationTestCase(unittest.TestCase):
             # 已完成任务保留原 assignee
             done_task = db.session.get(Task, self.done_task_id)
             self.assertEqual(done_task.assignee_id, self.member_id,
-                             "已完成任务应保留原负责人")
+                             "已完成任务应保留原执行人")
 
             # 未完成任务 assignee 置 NULL
             pending_task = db.session.get(Task, self.pending_task_id)
